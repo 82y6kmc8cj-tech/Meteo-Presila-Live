@@ -1,5 +1,11 @@
 import { PwsObservationData, WeatherRecord } from '../types';
 import {
+  CELICO_DICEMBRE_2026_DAILY,
+  CASOLE_DICEMBRE_2026_DAILY,
+  CELICO_NOVEMBRE_2026_DAILY,
+  CASOLE_NOVEMBRE_2026_DAILY,
+  CELICO_OTTOBRE_2026_DAILY,
+  CASOLE_OTTOBRE_2026_DAILY,
   CELICO_SETTEMBRE_2026_DAILY,
   CELICO_SETTEMBRE_2025_DAILY,
   CASOLE_SETTEMBRE_2026_DAILY,
@@ -85,11 +91,26 @@ export function lineameteoEntryToDailyLog(entry: LineameteoDailyEntry): StationD
     stationId: entry.stationId
   };
 }
+function getAllConsolidatedDailyRecords(isCelico: boolean): LineameteoDailyEntry[] {
+  return isCelico
+    ? [
+        ...CELICO_DICEMBRE_2026_DAILY,
+        ...CELICO_NOVEMBRE_2026_DAILY,
+        ...CELICO_OTTOBRE_2026_DAILY,
+        ...CELICO_SETTEMBRE_2026_DAILY,
+        ...CELICO_SETTEMBRE_2025_DAILY
+      ]
+    : [
+        ...CASOLE_DICEMBRE_2026_DAILY,
+        ...CASOLE_NOVEMBRE_2026_DAILY,
+        ...CASOLE_OTTOBRE_2026_DAILY,
+        ...CASOLE_SETTEMBRE_2026_DAILY
+      ];
+}
 
 /**
  * Sincronizza i dati giornalieri direttamente dall'archivio ufficiale di LineaMeteo #2610
  * o LineaMeteo #3124 per la stazione selezionata.
- * REGOLA ASSOLUTA: Niente Weather Underground, nessun forecast, solo dati consolidati (<= 2026-09-22).
  */
 export function syncLineameteoDailyArchive(stationId: string = 'CELICO_2610'): {
   syncedCount: number;
@@ -99,13 +120,8 @@ export function syncLineameteoDailyArchive(stationId: string = 'CELICO_2610'): {
     const key = getStorageKeyForStation(stationId);
     const isCelico = stationId.toUpperCase().includes('CELIC') || stationId.toUpperCase().includes('2610');
 
-    const now = new Date();
-    const curYear = now.getFullYear();
-    const curMonth = now.getMonth() + 1;
     const freshLogs: Record<string, StationDailyLog> = {};
-    const entries = isCelico
-      ? [...getLineameteoDailyRecordsForMonth(curYear, curMonth, '2610'), ...CELICO_SETTEMBRE_2026_DAILY, ...CELICO_SETTEMBRE_2025_DAILY]
-      : [...getLineameteoDailyRecordsForMonth(curYear, curMonth, '3124'), ...CASOLE_SETTEMBRE_2026_DAILY];
+    const entries = getAllConsolidatedDailyRecords(isCelico);
 
     let addedCount = 0;
     const maxDate = getMaxObservedDate();
@@ -159,12 +175,7 @@ export function getStationDailyLogs(stationId: string = 'ICASAL84'): Record<stri
     // Inizializzazione automatica per Celico o Casole se vuoti
     if (Object.keys(parsed).length === 0) {
       parsed = {};
-      const now = new Date();
-      const curYear = now.getFullYear();
-      const curMonth = now.getMonth() + 1;
-      const sourceList = isCelico
-        ? [...getLineameteoDailyRecordsForMonth(curYear, curMonth, '2610'), ...CELICO_SETTEMBRE_2026_DAILY, ...CELICO_SETTEMBRE_2025_DAILY]
-        : [...getLineameteoDailyRecordsForMonth(curYear, curMonth, '3124'), ...CASOLE_SETTEMBRE_2026_DAILY];
+      const sourceList = getAllConsolidatedDailyRecords(isCelico);
 
       sourceList.forEach(entry => {
         if (entry.date <= maxDate) {
@@ -174,6 +185,21 @@ export function getStationDailyLogs(stationId: string = 'ICASAL84'): Record<stri
         }
       });
       localStorage.setItem(key, JSON.stringify(parsed));
+    } else {
+      // Integrazione automatica dei dati consolidati (es. Dicembre 2026) se mancanti nella cache locale
+      let needsUpdate = false;
+      const sourceList = getAllConsolidatedDailyRecords(isCelico);
+      sourceList.forEach(entry => {
+        if (entry.date <= maxDate && !parsed[entry.date]) {
+          const log = lineameteoEntryToDailyLog(entry);
+          log.stationId = isCelico ? '2610' : 'ICASAL84';
+          parsed[entry.date] = log;
+          needsUpdate = true;
+        }
+      });
+      if (needsUpdate) {
+        localStorage.setItem(key, JSON.stringify(parsed));
+      }
     }
 
     // Filtro attivo: elimina qualsiasi giorno con data futura
@@ -188,12 +214,7 @@ export function getStationDailyLogs(stationId: string = 'ICASAL84'): Record<stri
   } catch {
     // Fallback in-memory garantito e rigorosamente <= maxDate
     const map: Record<string, StationDailyLog> = {};
-    const now = new Date();
-    const curYear = now.getFullYear();
-    const curMonth = now.getMonth() + 1;
-    const sourceList = isCelico
-      ? [...getLineameteoDailyRecordsForMonth(curYear, curMonth, '2610'), ...CELICO_SETTEMBRE_2026_DAILY]
-      : [...getLineameteoDailyRecordsForMonth(curYear, curMonth, '3124'), ...CASOLE_SETTEMBRE_2026_DAILY];
+    const sourceList = getAllConsolidatedDailyRecords(isCelico);
 
     sourceList.forEach(e => {
       if (e.date <= maxDate) {
