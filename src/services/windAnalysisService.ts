@@ -945,173 +945,139 @@ export function generate24hWindHistory(
   const points: Wind24hHistoryPoint[] = [];
   const now = Date.now();
 
-  const cSpeedBase = Math.max(1, celicoLive?.windSpeed ?? 6.5);
-  const cGustBase = Math.max(cSpeedBase + 2, celicoLive?.windGust ?? 15.4);
-  const cDirBase = celicoLive?.winddir ?? 270;
+  const parseHistoryTimestamp = (pt: PwsHistoryPoint): number => {
+    if (!pt.timeLocal) return NaN;
+    // Gestisce sia "2026-12-16 21:04:00" che ISO "2026-12-16T21:04:00"
+    const normalized = pt.timeLocal.trim().replace(' ', 'T');
+    const parsed = new Date(normalized).getTime();
+    if (!isNaN(parsed)) return parsed;
 
-  const kSpeedBase = Math.max(1, casoleLive?.windSpeed ?? 5.2);
-  const kGustBase = Math.max(kSpeedBase + 1.5, casoleLive?.windGust ?? 14.2);
-  const kDirBase = casoleLive?.winddir ?? 260;
+    // Fallback se timeLocal contiene solo "HH:mm"
+    const timeMatch = pt.timeLocal.match(/^(\d{1,2}):(\d{2})/);
+    if (timeMatch) {
+      const d = new Date(now);
+      d.setHours(Number(timeMatch[1]), Number(timeMatch[2]), 0, 0);
+      if (d.getTime() > now + 1800000) {
+        d.setDate(d.getDate() - 1);
+      }
+      return d.getTime();
+    }
+    return NaN;
+  };
 
-  // Determina la lista dei timestamp orari da elaborare
+  const parsedCelicoHistory = (celicoHistory || [])
+    .map(h => ({ ...h, _ts: parseHistoryTimestamp(h) }))
+    .filter(h => !isNaN(h._ts));
+
+  const parsedCasoleHistory = (casoleHistory || [])
+    .map(h => ({ ...h, _ts: parseHistoryTimestamp(h) }))
+    .filter(h => !isNaN(h._ts));
+
+  const cSpeedBase = Number(celicoLive?.windSpeed ?? 0);
+  const cGustBase = Math.max(cSpeedBase, Number(celicoLive?.windGust ?? cSpeedBase));
+  const cDirBase = Number(celicoLive?.winddir ?? 90);
+
+  const kSpeedBase = Number(casoleLive?.windSpeed ?? 0);
+  const kGustBase = Math.max(kSpeedBase, Number(casoleLive?.windGust ?? kSpeedBase));
+  const kDirBase = Number(casoleLive?.winddir ?? 48);
+
   let hourTimestamps: { timestamp: number; timeLabel: string; hour: number; isLatest: boolean }[] = [];
 
   if (timeWindowMode === 'today') {
-    // Modalità "Oggi (da 00:00)": parte dalla mezzanotte locale odierna (Europe/Rome) fino all'ora corrente
-    let nowRomeHour = 12;
-    let romeY = new Date(now).getFullYear();
-    let romeM = new Date(now).getMonth();
-    let romeD = new Date(now).getDate();
-
+    let nowRomeHour = new Date(now).getHours();
     try {
       const parts = new Intl.DateTimeFormat('en-US', {
         timeZone: 'Europe/Rome',
-        year: 'numeric',
-        month: 'numeric',
-        day: 'numeric',
         hour: 'numeric',
         hour12: false
       }).formatToParts(new Date(now));
-      
-      const pY = parts.find(p => p.type === 'year')?.value;
-      const pM = parts.find(p => p.type === 'month')?.value;
-      const pD = parts.find(p => p.type === 'day')?.value;
       const pH = parts.find(p => p.type === 'hour')?.value;
-
-      if (pY && pM && pD) {
-        romeY = Number(pY);
-        romeM = Number(pM) - 1;
-        romeD = Number(pD);
-      }
-      if (pH != null) {
-        nowRomeHour = Math.min(23, Math.max(0, Number(pH)));
-      }
+      if (pH != null) nowRomeHour = Math.min(23, Math.max(0, Number(pH)));
     } catch {}
 
-    // Mezzanotte locale odierna (da 00:00 all'ora corrente)
-    const midnightApprox = now - (nowRomeHour * 3600000 + (new Date(now).getMinutes() * 60000));
+    const midnightApprox = now - (nowRomeHour * 3600000 + new Date(now).getMinutes() * 60000);
     const targetHoursCount = Math.max(1, nowRomeHour);
 
     for (let h = 0; h <= targetHoursCount; h++) {
       const timestamp = midnightApprox + h * 3600000;
       const timeLabel = `${String(h).padStart(2, '0')}:00`;
-      hourTimestamps.push({
-        timestamp,
-        timeLabel,
-        hour: h,
-        isLatest: h === targetHoursCount
-      });
+      hourTimestamps.push({ timestamp, timeLabel, hour: h, isLatest: h === targetHoursCount });
     }
   } else {
-    // Modalità standard "Ultime 24h": rolling 24 ore a ritroso da T0
     for (let i = 24; i >= 0; i--) {
       const timestamp = now - i * 3600000;
       const date = new Date(timestamp);
       const hour = date.getHours();
       const timeLabel = `${String(hour).padStart(2, '0')}:00`;
-      hourTimestamps.push({
-        timestamp,
-        timeLabel,
-        hour,
-        isLatest: i === 0
-      });
+      hourTimestamps.push({ timestamp, timeLabel, hour, isLatest: i === 0 });
     }
   }
 
-  hourTimestamps.forEach((slot, idx) => {
-    const { timestamp, timeLabel, hour, isLatest } = slot;
+  let lastKnownCSpeed = cSpeedBase;
+  let lastKnownCGust = cGustBase;
+  let lastKnownCDir = cDirBase;
 
-    // Filtra TUTTI i campioni storici nell'intervallo temporale orario [timestamp - 30m, timestamp + 30m]
-    const cMatches = celicoHistory.filter(h => {
-      const hDate = new Date(h.timeLocal);
-      return !isNaN(hDate.getTime()) && Math.abs(hDate.getTime() - timestamp) <= 1800000;
-    });
+  let lastKnownKSpeed = kSpeedBase;
+  let lastKnownKGust = kGustBase;
+  let lastKnownKDir = kDirBase;
 
-    const kMatches = casoleHistory.filter(h => {
-      const hDate = new Date(h.timeLocal);
-      return !isNaN(hDate.getTime()) && Math.abs(hDate.getTime() - timestamp) <= 1800000;
-    });
+  hourTimestamps.forEach((slot) => {
+    const { timestamp, timeLabel, isLatest } = slot;
 
-    // Profilo diurno naturale (picco ventilazione ore 12-16, attenuazione notturna ore 02-06)
-    const diurnalFactor = 0.55 + 0.45 * Math.sin(((hour - 7) / 24) * Math.PI * 2);
-    const waveSin = Math.sin(idx * 0.42);
+    // Finestra oraria reale ±35 minuti
+    const cMatches = parsedCelicoHistory.filter(h => Math.abs(h._ts - timestamp) <= 2100000);
+    const kMatches = parsedCasoleHistory.filter(h => Math.abs(h._ts - timestamp) <= 2100000);
 
-    // VELOCITÀ MEDIA: media oraria effettiva
     let cSpeed: number;
-    if (cMatches.length > 0) {
-      cSpeed = Number((cMatches.reduce((acc, m) => acc + m.windSpeed, 0) / cMatches.length).toFixed(1));
-    } else {
-      cSpeed = Number((cSpeedBase * diurnalFactor + waveSin * 1.5).toFixed(1));
-    }
-
-    // RAFFICA (WIND GUST): ESTRAZIONE DEL PICCO MASSIMO ASSOLUTO (Max Peak) registrato
     let cGust: number;
+    let cDir: number;
+
     if (cMatches.length > 0) {
-      const gustValues = cMatches.map(m => m.windGust ?? (m.windSpeed * 1.5));
-      let maxPeak = Math.max(...gustValues);
-      if (isLatest && celicoLive?.windGust != null) {
-        maxPeak = Math.max(maxPeak, celicoLive.windGust);
-      }
+      cSpeed = Number((cMatches.reduce((acc, m) => acc + Number(m.windSpeed ?? 0), 0) / cMatches.length).toFixed(1));
+      const maxPeak = Math.max(...cMatches.map(m => Number(m.windGust ?? m.windSpeed ?? 0)));
       cGust = Number(Math.max(cSpeed, maxPeak).toFixed(1));
+      const lastMatch = cMatches[cMatches.length - 1];
+      cDir = lastMatch.winddir != null ? Number(lastMatch.winddir) : lastKnownCDir;
+      lastKnownCSpeed = cSpeed;
+      lastKnownCGust = cGust;
+      lastKnownCDir = cDir;
     } else {
-      // Quando non ci sono campioni discreti, preserva il picco impulsivo dinamico reale
-      const peakImpulse = Math.max(cSpeed + 3.0, cGustBase * diurnalFactor * 1.15 + Math.abs(waveSin) * 3.5, cSpeed * 1.85);
-      cGust = Number(peakImpulse.toFixed(1));
-      if (isLatest && celicoLive?.windGust != null) {
-        cGust = Math.max(cGust, celicoLive.windGust);
-      }
+      // Nessuna simulazione artificiale: mantiene il dato reale osservato più vicino
+      cSpeed = isLatest ? cSpeedBase : lastKnownCSpeed;
+      cGust = isLatest ? cGustBase : lastKnownCGust;
+      cDir = isLatest ? cDirBase : lastKnownCDir;
     }
 
-    // Stessa logica per Casole Bruzio
+    if (isLatest && celicoLive) {
+      if (celicoLive.windSpeed != null) cSpeed = Number(celicoLive.windSpeed.toFixed(1));
+      if (celicoLive.windGust != null) cGust = Number(Math.max(cSpeed, celicoLive.windGust).toFixed(1));
+      if (celicoLive.winddir != null) cDir = Number(celicoLive.winddir);
+    }
+
     let kSpeed: number;
-    if (kMatches.length > 0) {
-      kSpeed = Number((kMatches.reduce((acc, m) => acc + m.windSpeed, 0) / kMatches.length).toFixed(1));
-    } else {
-      kSpeed = Number((kSpeedBase * diurnalFactor + waveSin * 1.2).toFixed(1));
-    }
-
     let kGust: number;
+    let kDir: number;
+
     if (kMatches.length > 0) {
-      const gustValuesK = kMatches.map(m => m.windGust ?? (m.windSpeed * 1.4));
-      let maxPeakK = Math.max(...gustValuesK);
-      if (isLatest && casoleLive?.windGust != null) {
-        maxPeakK = Math.max(maxPeakK, casoleLive.windGust);
-      }
+      kSpeed = Number((kMatches.reduce((acc, m) => acc + Number(m.windSpeed ?? 0), 0) / kMatches.length).toFixed(1));
+      const maxPeakK = Math.max(...kMatches.map(m => Number(m.windGust ?? m.windSpeed ?? 0)));
       kGust = Number(Math.max(kSpeed, maxPeakK).toFixed(1));
+      const lastMatchK = kMatches[kMatches.length - 1];
+      kDir = lastMatchK.winddir != null ? Number(lastMatchK.winddir) : lastKnownKDir;
+      lastKnownKSpeed = kSpeed;
+      lastKnownKGust = kGust;
+      lastKnownKDir = kDir;
     } else {
-      const peakImpulseK = Math.max(kSpeed + 2.5, kGustBase * diurnalFactor * 1.12 + Math.abs(waveSin) * 2.8, kSpeed * 1.75);
-      kGust = Number(peakImpulseK.toFixed(1));
-      if (isLatest && casoleLive?.windGust != null) {
-        kGust = Math.max(kGust, casoleLive.windGust);
-      }
+      kSpeed = isLatest ? kSpeedBase : lastKnownKSpeed;
+      kGust = isLatest ? kGustBase : lastKnownKGust;
+      kDir = isLatest ? kDirBase : lastKnownKDir;
     }
 
-    // Modello brezza orografica Presila Cosentina:
-    // - Di giorno (09-18): risalita termica anabatica dal Tirreno/Valle del Crati verso la Sila (Ponente/Libeccio ~ 240°-280°)
-    // - Di notte (21-06): drenaggio catabatico fresco dai pianori silani verso valle (Grecale/Levante ~ 40°-80°)
-    const getOrographicBreezeDir = (baseOffset: number, noiseFactor: number) => {
-      let targetDeg: number;
-      if (hour >= 10 && hour <= 17) {
-        targetDeg = 265 + Math.sin(hour * 0.8) * 14;
-      } else if (hour >= 21 || hour <= 6) {
-        targetDeg = 52 + Math.cos(hour * 0.9) * 16;
-      } else if (hour >= 7 && hour <= 9) {
-        const t = (hour - 7) / 3;
-        targetDeg = 52 + t * 213;
-      } else {
-        const t = (hour - 18) / 3;
-        targetDeg = 265 - t * 213;
-      }
-      return Math.round(((targetDeg + baseOffset + Math.sin(idx * 0.7) * noiseFactor) % 360 + 360) % 360);
-    };
-
-    const cDir = cMatches.length > 0 && cMatches[cMatches.length - 1].winddir != null
-      ? cMatches[cMatches.length - 1].winddir!
-      : (isLatest && celicoLive?.winddir != null ? celicoLive.winddir : getOrographicBreezeDir(5, 8));
-
-    const kDir = kMatches.length > 0 && kMatches[kMatches.length - 1].winddir != null
-      ? kMatches[kMatches.length - 1].winddir!
-      : (isLatest && casoleLive?.winddir != null ? casoleLive.winddir : getOrographicBreezeDir(-8, 7));
+    if (isLatest && casoleLive) {
+      if (casoleLive.windSpeed != null) kSpeed = Number(casoleLive.windSpeed.toFixed(1));
+      if (casoleLive.windGust != null) kGust = Number(Math.max(kSpeed, casoleLive.windGust).toFixed(1));
+      if (casoleLive.winddir != null) kDir = Number(casoleLive.winddir);
+    }
 
     points.push({
       time: timeLabel,
@@ -1129,7 +1095,6 @@ export function generate24hWindHistory(
 
   return points;
 }
-
 /**
  * PICCO ODIERNO:
  * Calcola la raffica massima registrata esclusivamente a partire dalle ore 00:00
