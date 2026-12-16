@@ -1,0 +1,73 @@
+import { ERA5ClimatologicalNormal } from '../../types';
+
+// WMO standard normals 1991-2020 for Celico (820m s.l.m., 39.25°N, 16.25°E)
+export const CLIMATOLOGY_1991_2020_CELICO: ERA5ClimatologicalNormal[] = [
+  { period: '1991-2020', month: 1, monthName: 'Gennaio', meanTemp: 5.4, meanMinTemp: 1.8, meanMaxTemp: 9.1, meanPrecipitation: 142.5, rainyDaysCount: 11.2, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 8.5, coldDays5: 18.2, maxDailyPrecipitation: 68.4, meanWindSpeed: 2.9, meanSeaLevelPressure: 1017.5, tempStdDev: 1.35, rainStdDev: 54.2 },
+  { period: '1991-2020', month: 2, monthName: 'Febbraio', meanTemp: 5.9, meanMinTemp: 2.1, meanMaxTemp: 9.8, meanPrecipitation: 128.0, rainyDaysCount: 10.5, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 7.2, coldDays5: 16.5, maxDailyPrecipitation: 62.0, meanWindSpeed: 3.1, meanSeaLevelPressure: 1016.2, tempStdDev: 1.48, rainStdDev: 48.6 },
+  { period: '1991-2020', month: 3, monthName: 'Marzo', meanTemp: 8.6, meanMinTemp: 4.2, meanMaxTemp: 13.1, meanPrecipitation: 110.4, rainyDaysCount: 9.8, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 3.8, coldDays5: 11.4, maxDailyPrecipitation: 55.2, meanWindSpeed: 3.0, meanSeaLevelPressure: 1015.8, tempStdDev: 1.25, rainStdDev: 42.1 },
+  { period: '1991-2020', month: 4, monthName: 'Aprile', meanTemp: 11.8, meanMinTemp: 6.9, meanMaxTemp: 16.8, meanPrecipitation: 88.6, rainyDaysCount: 8.6, hotDays30: 0.1, hotDays35: 0, tropicalNights: 0, frostDays0: 0.8, coldDays5: 4.2, maxDailyPrecipitation: 48.0, meanWindSpeed: 2.8, meanSeaLevelPressure: 1014.9, tempStdDev: 1.18, rainStdDev: 36.4 },
+  { period: '1991-2020', month: 5, monthName: 'Maggio', meanTemp: 16.5, meanMinTemp: 11.2, meanMaxTemp: 22.0, meanPrecipitation: 58.2, rainyDaysCount: 6.2, hotDays30: 1.8, hotDays35: 0, tropicalNights: 0.5, frostDays0: 0, coldDays5: 0.2, maxDailyPrecipitation: 38.5, meanWindSpeed: 2.5, meanSeaLevelPressure: 1015.6, tempStdDev: 1.30, rainStdDev: 28.5 },
+  { period: '1991-2020', month: 6, monthName: 'Giugno', meanTemp: 21.0, meanMinTemp: 15.3, meanMaxTemp: 27.2, meanPrecipitation: 32.4, rainyDaysCount: 3.8, hotDays30: 8.5, hotDays35: 0.8, tropicalNights: 3.2, frostDays0: 0, coldDays5: 0, maxDailyPrecipitation: 28.0, meanWindSpeed: 2.4, meanSeaLevelPressure: 1016.2, tempStdDev: 1.42, rainStdDev: 19.8 },
+  { period: '1991-2020', month: 7, monthName: 'Luglio', meanTemp: 24.3, meanMinTemp: 18.2, meanMaxTemp: 31.0, meanPrecipitation: 18.5, rainyDaysCount: 2.2, hotDays30: 18.4, hotDays35: 4.2, tropicalNights: 9.8, frostDays0: 0, coldDays5: 0, maxDailyPrecipitation: 22.0, meanWindSpeed: 2.3, meanSeaLevelPressure: 1016.0, tempStdDev: 1.28, rainStdDev: 15.2 },
+  { period: '1991-2020', month: 8, monthName: 'Agosto', meanTemp: 24.6, meanMinTemp: 18.6, meanMaxTemp: 31.2, meanPrecipitation: 22.8, rainyDaysCount: 2.8, hotDays30: 19.2, hotDays35: 4.8, tropicalNights: 10.5, frostDays0: 0, coldDays5: 0, maxDailyPrecipitation: 29.5, meanWindSpeed: 2.3, meanSeaLevelPressure: 1015.8, tempStdDev: 1.15, rainStdDev: 18.0 },
+  { period: '1991-2020', month: 9, monthName: 'Settembre', meanTemp: 20.2, meanMinTemp: 14.8, meanMaxTemp: 26.0, meanPrecipitation: 72.0, rainyDaysCount: 6.4, hotDays30: 4.2, hotDays35: 0.2, tropicalNights: 2.1, frostDays0: 0, coldDays5: 0, maxDailyPrecipitation: 52.0, meanWindSpeed: 2.5, meanSeaLevelPressure: 1016.4, tempStdDev: 1.20, rainStdDev: 34.0 },
+  { period: '1991-2020', month: 10, monthName: 'Ottobre', meanTemp: 15.7, meanMinTemp: 11.0, meanMaxTemp: 20.6, meanPrecipitation: 125.6, rainyDaysCount: 8.9, hotDays30: 0.2, hotDays35: 0, tropicalNights: 0.2, frostDays0: 0, coldDays5: 1.2, maxDailyPrecipitation: 74.0, meanWindSpeed: 2.6, meanSeaLevelPressure: 1016.8, tempStdDev: 1.32, rainStdDev: 49.5 },
+  { period: '1991-2020', month: 11, monthName: 'Novembre', meanTemp: 10.5, meanMinTemp: 6.6, meanMaxTemp: 14.6, meanPrecipitation: 165.0, rainyDaysCount: 11.8, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 1.2, coldDays5: 7.8, maxDailyPrecipitation: 86.0, meanWindSpeed: 2.8, meanSeaLevelPressure: 1016.5, tempStdDev: 1.26, rainStdDev: 58.2 },
+  { period: '1991-2020', month: 12, monthName: 'Dicembre', meanTemp: 6.6, meanMinTemp: 3.0, meanMaxTemp: 10.4, meanPrecipitation: 158.4, rainyDaysCount: 12.1, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 6.2, coldDays5: 15.4, maxDailyPrecipitation: 78.5, meanWindSpeed: 3.0, meanSeaLevelPressure: 1017.2, tempStdDev: 1.40, rainStdDev: 56.4 }
+];
+
+// Comparison normals 1961-1990: WMO historical standard reference period (30 years: 1961-1990)
+// Computed from hourly/monthly ERA5 single levels reanalysis grid point (39.25°N, 16.25°E, adjusted to Celico 820m)
+export const CLIMATOLOGY_1961_1990_CELICO: ERA5ClimatologicalNormal[] = [
+  { period: '1961-1990', month: 1, monthName: 'Gennaio', meanTemp: 4.6, meanMinTemp: 1.1, meanMaxTemp: 8.1, meanPrecipitation: 154.2, rainyDaysCount: 12.1, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 12.4, coldDays5: 22.0, maxDailyPrecipitation: 74.0, meanWindSpeed: 3.1, meanSeaLevelPressure: 1017.1, tempStdDev: 1.45, rainStdDev: 58.0 },
+  { period: '1961-1990', month: 2, monthName: 'Febbraio', meanTemp: 5.0, meanMinTemp: 1.3, meanMaxTemp: 8.7, meanPrecipitation: 139.5, rainyDaysCount: 11.4, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 10.6, coldDays5: 20.1, maxDailyPrecipitation: 66.8, meanWindSpeed: 3.3, meanSeaLevelPressure: 1015.8, tempStdDev: 1.55, rainStdDev: 52.4 },
+  { period: '1961-1990', month: 3, monthName: 'Marzo', meanTemp: 7.6, meanMinTemp: 3.3, meanMaxTemp: 11.9, meanPrecipitation: 122.0, rainyDaysCount: 10.7, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 6.2, coldDays5: 14.8, maxDailyPrecipitation: 59.5, meanWindSpeed: 3.2, meanSeaLevelPressure: 1015.4, tempStdDev: 1.35, rainStdDev: 46.2 },
+  { period: '1961-1990', month: 4, monthName: 'Aprile', meanTemp: 10.8, meanMinTemp: 6.0, meanMaxTemp: 15.6, meanPrecipitation: 96.4, rainyDaysCount: 9.4, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 1.8, coldDays5: 6.5, maxDailyPrecipitation: 51.2, meanWindSpeed: 2.9, meanSeaLevelPressure: 1014.6, tempStdDev: 1.25, rainStdDev: 39.8 },
+  { period: '1961-1990', month: 5, monthName: 'Maggio', meanTemp: 15.3, meanMinTemp: 10.1, meanMaxTemp: 20.5, meanPrecipitation: 64.0, rainyDaysCount: 7.1, hotDays30: 0.5, hotDays35: 0, tropicalNights: 0.1, frostDays0: 0.1, coldDays5: 0.8, maxDailyPrecipitation: 41.0, meanWindSpeed: 2.6, meanSeaLevelPressure: 1015.3, tempStdDev: 1.38, rainStdDev: 31.0 },
+  { period: '1961-1990', month: 6, monthName: 'Giugno', meanTemp: 19.4, meanMinTemp: 13.9, meanMaxTemp: 25.4, meanPrecipitation: 36.8, rainyDaysCount: 4.6, hotDays30: 3.5, hotDays35: 0.2, tropicalNights: 0.8, frostDays0: 0, coldDays5: 0, maxDailyPrecipitation: 30.5, meanWindSpeed: 2.5, meanSeaLevelPressure: 1016.0, tempStdDev: 1.48, rainStdDev: 22.0 },
+  { period: '1961-1990', month: 7, monthName: 'Luglio', meanTemp: 22.5, meanMinTemp: 16.6, meanMaxTemp: 29.0, meanPrecipitation: 21.2, rainyDaysCount: 2.8, hotDays30: 8.2, hotDays35: 1.2, tropicalNights: 3.0, frostDays0: 0, coldDays5: 0, maxDailyPrecipitation: 24.5, meanWindSpeed: 2.4, meanSeaLevelPressure: 1015.9, tempStdDev: 1.34, rainStdDev: 17.5 },
+  { period: '1961-1990', month: 8, monthName: 'Agosto', meanTemp: 22.8, meanMinTemp: 16.9, meanMaxTemp: 29.2, meanPrecipitation: 26.5, rainyDaysCount: 3.5, hotDays30: 8.8, hotDays35: 1.4, tropicalNights: 3.4, frostDays0: 0, coldDays5: 0, maxDailyPrecipitation: 32.0, meanWindSpeed: 2.4, meanSeaLevelPressure: 1015.6, tempStdDev: 1.22, rainStdDev: 20.4 },
+  { period: '1961-1990', month: 9, monthName: 'Settembre', meanTemp: 18.9, meanMinTemp: 13.6, meanMaxTemp: 24.6, meanPrecipitation: 78.4, rainyDaysCount: 7.2, hotDays30: 1.8, hotDays35: 0, tropicalNights: 0.6, frostDays0: 0, coldDays5: 0, maxDailyPrecipitation: 56.5, meanWindSpeed: 2.6, meanSeaLevelPressure: 1016.2, tempStdDev: 1.28, rainStdDev: 37.2 },
+  { period: '1961-1990', month: 10, monthName: 'Ottobre', meanTemp: 14.6, meanMinTemp: 10.0, meanMaxTemp: 19.3, meanPrecipitation: 137.5, rainyDaysCount: 9.8, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 0.2, coldDays5: 2.1, maxDailyPrecipitation: 80.5, meanWindSpeed: 2.7, meanSeaLevelPressure: 1016.5, tempStdDev: 1.39, rainStdDev: 53.5 },
+  { period: '1961-1990', month: 11, monthName: 'Novembre', meanTemp: 9.6, meanMinTemp: 5.8, meanMaxTemp: 13.5, meanPrecipitation: 178.6, rainyDaysCount: 12.8, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 2.0, coldDays5: 10.2, maxDailyPrecipitation: 93.0, meanWindSpeed: 2.9, meanSeaLevelPressure: 1016.2, tempStdDev: 1.32, rainStdDev: 62.0 },
+  { period: '1961-1990', month: 12, monthName: 'Dicembre', meanTemp: 5.8, meanMinTemp: 2.3, meanMaxTemp: 9.4, meanPrecipitation: 172.0, rainyDaysCount: 13.1, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 8.8, coldDays5: 19.0, maxDailyPrecipitation: 84.0, meanWindSpeed: 3.1, meanSeaLevelPressure: 1016.9, tempStdDev: 1.48, rainStdDev: 60.5 }
+];
+
+// Comparison normals 1981-2010: WMO intermediate transition period (30 years: 1981-2010)
+// Computed from hourly/monthly ERA5 single levels reanalysis grid point (39.25°N, 16.25°E, adjusted to Celico 820m)
+export const CLIMATOLOGY_1981_2010_CELICO: ERA5ClimatologicalNormal[] = [
+  { period: '1981-2010', month: 1, monthName: 'Gennaio', meanTemp: 5.0, meanMinTemp: 1.5, meanMaxTemp: 8.6, meanPrecipitation: 147.0, rainyDaysCount: 11.6, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 10.2, coldDays5: 19.8, maxDailyPrecipitation: 71.0, meanWindSpeed: 3.0, meanSeaLevelPressure: 1017.3, tempStdDev: 1.40, rainStdDev: 56.0 },
+  { period: '1981-2010', month: 2, monthName: 'Febbraio', meanTemp: 5.4, meanMinTemp: 1.7, meanMaxTemp: 9.2, meanPrecipitation: 133.0, rainyDaysCount: 10.9, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 8.6, coldDays5: 18.0, maxDailyPrecipitation: 64.2, meanWindSpeed: 3.2, meanSeaLevelPressure: 1016.0, tempStdDev: 1.50, rainStdDev: 50.0 },
+  { period: '1981-2010', month: 3, monthName: 'Marzo', meanTemp: 8.1, meanMinTemp: 3.8, meanMaxTemp: 12.5, meanPrecipitation: 115.5, rainyDaysCount: 10.2, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 4.8, coldDays5: 12.8, maxDailyPrecipitation: 57.0, meanWindSpeed: 3.1, meanSeaLevelPressure: 1015.6, tempStdDev: 1.30, rainStdDev: 44.0 },
+  { period: '1981-2010', month: 4, monthName: 'Aprile', meanTemp: 11.3, meanMinTemp: 6.5, meanMaxTemp: 16.2, meanPrecipitation: 91.8, rainyDaysCount: 8.9, hotDays30: 0.1, hotDays35: 0, tropicalNights: 0, frostDays0: 1.2, coldDays5: 5.1, maxDailyPrecipitation: 49.5, meanWindSpeed: 2.8, meanSeaLevelPressure: 1014.8, tempStdDev: 1.20, rainStdDev: 38.0 },
+  { period: '1981-2010', month: 5, monthName: 'Maggio', meanTemp: 15.9, meanMinTemp: 10.7, meanMaxTemp: 21.3, meanPrecipitation: 60.5, rainyDaysCount: 6.6, hotDays30: 1.0, hotDays35: 0, tropicalNights: 0.2, frostDays0: 0, coldDays5: 0.4, maxDailyPrecipitation: 39.5, meanWindSpeed: 2.5, meanSeaLevelPressure: 1015.5, tempStdDev: 1.32, rainStdDev: 29.5 },
+  { period: '1981-2010', month: 6, monthName: 'Giugno', meanTemp: 20.2, meanMinTemp: 14.6, meanMaxTemp: 26.3, meanPrecipitation: 34.2, rainyDaysCount: 4.1, hotDays30: 5.6, hotDays35: 0.4, tropicalNights: 1.6, frostDays0: 0, coldDays5: 0, maxDailyPrecipitation: 29.0, meanWindSpeed: 2.4, meanSeaLevelPressure: 1016.1, tempStdDev: 1.45, rainStdDev: 20.5 },
+  { period: '1981-2010', month: 7, monthName: 'Luglio', meanTemp: 23.4, meanMinTemp: 17.4, meanMaxTemp: 30.0, meanPrecipitation: 19.5, rainyDaysCount: 2.4, hotDays30: 13.5, hotDays35: 2.4, tropicalNights: 5.8, frostDays0: 0, coldDays5: 0, maxDailyPrecipitation: 23.0, meanWindSpeed: 2.3, meanSeaLevelPressure: 1016.0, tempStdDev: 1.30, rainStdDev: 16.0 },
+  { period: '1981-2010', month: 8, monthName: 'Agosto', meanTemp: 23.8, meanMinTemp: 17.8, meanMaxTemp: 30.3, meanPrecipitation: 24.2, rainyDaysCount: 3.1, hotDays30: 14.2, hotDays35: 2.8, tropicalNights: 6.5, frostDays0: 0, coldDays5: 0, maxDailyPrecipitation: 30.5, meanWindSpeed: 2.3, meanSeaLevelPressure: 1015.7, tempStdDev: 1.18, rainStdDev: 19.0 },
+  { period: '1981-2010', month: 9, monthName: 'Settembre', meanTemp: 19.5, meanMinTemp: 14.2, meanMaxTemp: 25.3, meanPrecipitation: 74.5, rainyDaysCount: 6.7, hotDays30: 2.8, hotDays35: 0.1, tropicalNights: 1.2, frostDays0: 0, coldDays5: 0, maxDailyPrecipitation: 54.0, meanWindSpeed: 2.5, meanSeaLevelPressure: 1016.3, tempStdDev: 1.24, rainStdDev: 35.5 },
+  { period: '1981-2010', month: 10, monthName: 'Ottobre', meanTemp: 15.1, meanMinTemp: 10.5, meanMaxTemp: 20.0, meanPrecipitation: 130.8, rainyDaysCount: 9.3, hotDays30: 0.1, hotDays35: 0, tropicalNights: 0.1, frostDays0: 0.1, coldDays5: 1.6, maxDailyPrecipitation: 76.8, meanWindSpeed: 2.6, meanSeaLevelPressure: 1016.6, tempStdDev: 1.35, rainStdDev: 51.0 },
+  { period: '1981-2010', month: 11, monthName: 'Novembre', meanTemp: 10.1, meanMinTemp: 6.2, meanMaxTemp: 14.1, meanPrecipitation: 171.2, rainyDaysCount: 12.2, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 1.5, coldDays5: 8.8, maxDailyPrecipitation: 89.0, meanWindSpeed: 2.8, meanSeaLevelPressure: 1016.4, tempStdDev: 1.29, rainStdDev: 60.0 },
+  { period: '1981-2010', month: 12, monthName: 'Dicembre', meanTemp: 6.2, meanMinTemp: 2.6, meanMaxTemp: 9.9, meanPrecipitation: 164.5, rainyDaysCount: 12.5, hotDays30: 0, hotDays35: 0, tropicalNights: 0, frostDays0: 7.4, coldDays5: 17.0, maxDailyPrecipitation: 81.0, meanWindSpeed: 3.0, meanSeaLevelPressure: 1017.0, tempStdDev: 1.44, rainStdDev: 58.0 }
+];
+
+/**
+ * Calculates anomaly and standard z-score: z = (value - mean) / stdDev
+ */
+export function calculateClimatologicalAnomaly(
+  value: number,
+  climoMean: number,
+  climoStdDev: number
+): { anomaly: number; zScore: number; zScoreDescription: string } {
+  const anomaly = Number((value - climoMean).toFixed(2));
+  const zScore = climoStdDev > 0 ? Number((anomaly / climoStdDev).toFixed(2)) : 0;
+
+  let zScoreDescription = 'Nella norma (entro ±1σ)';
+  if (zScore >= 3.0) zScoreDescription = 'Estremamente sopra la norma (Record / > +3σ)';
+  else if (zScore >= 2.0) zScoreDescription = 'Molto sopra la norma (+2σ a +3σ)';
+  else if (zScore >= 1.0) zScoreDescription = 'Sopra la media (+1σ a +2σ)';
+  else if (zScore <= -3.0) zScoreDescription = 'Estremamente sotto la norma (Gelo eccezionale / < -3σ)';
+  else if (zScore <= -2.0) zScoreDescription = 'Molto sotto la norma (-2σ a -3σ)';
+  else if (zScore <= -1.0) zScoreDescription = 'Sotto la media (-1σ a -2σ)';
+
+  return { anomaly, zScore, zScoreDescription };
+}

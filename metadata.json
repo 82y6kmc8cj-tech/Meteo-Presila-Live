@@ -1,0 +1,7 @@
+{
+  "name": "Meteo Presila Live",
+  "description": "Web app meteorologica professionale con telemetria live dalle stazioni di Celico e Casole Bruzio, analisi sinottica e climatologia ERA5.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+

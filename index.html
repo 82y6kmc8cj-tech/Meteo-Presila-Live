@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Meteo Presila Live</title>
+    <meta name="description" content="Web app meteorologica professionale con telemetria live dalle stazioni di Celico e Casole Bruzio, analisi sinottica e climatologia ERA5." />
+    <meta property="og:title" content="Meteo Presila Live" />
+    <meta property="og:description" content="Web app meteorologica professionale con telemetria live dalle stazioni di Celico e Casole Bruzio, analisi sinottica e climatologia ERA5." />
+    <meta property="og:type" content="website" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#0B1120" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Meteo Presila Live" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" href="/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+      (function() {
+        try {
+          var stored = localStorage.getItem('meteo_presila_theme_mode');
+          var isDark = false;
+          if (stored === 'light') {
+            isDark = false;
+          } else if (stored === 'dark') {
+            isDark = true;
+          } else {
+            var now = new Date();
+            var romeParts = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Rome', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(now);
+            var ry = Number(romeParts.find(function(p){ return p.type === 'year'; }).value);
+            var rm = Number(romeParts.find(function(p){ return p.type === 'month'; }).value) - 1;
+            var rd = Number(romeParts.find(function(p){ return p.type === 'day'; }).value);
+            var startOfYear = new Date(Date.UTC(ry, 0, 1));
+            var currentUtcDay = new Date(Date.UTC(ry, rm, rd));
+            var dayOfYear = Math.floor((currentUtcDay.getTime() - startOfYear.getTime()) / 86400000) + 1;
+            var gamma = (2 * Math.PI / 365) * (dayOfYear - 1 + 0.5);
+            var eot = 229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma) - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
+            var delta = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma) - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma);
+            var latRad = 39.30 * (Math.PI / 180);
+            var zenithRad = 91.78 * (Math.PI / 180);
+            var cosH0 = (Math.cos(zenithRad) - Math.sin(latRad) * Math.sin(delta)) / (Math.cos(latRad) * Math.cos(delta));
+            var h0Deg = Math.acos(Math.max(-1, Math.min(1, cosH0))) * (180 / Math.PI);
+            var noonUtcMin = 720 - 4 * 16.35 - eot;
+            var sunriseMin = noonUtcMin - 4 * h0Deg;
+            var sunsetMin = noonUtcMin + 4 * h0Deg;
+            var sunrise = new Date(Date.UTC(ry, rm, rd, 0, Math.round(sunriseMin), 0));
+            var sunset = new Date(Date.UTC(ry, rm, rd, 0, Math.round(sunsetMin), 0));
+            var nowMs = now.getTime();
+            var isDaytime = nowMs >= sunrise.getTime() && nowMs < sunset.getTime();
+            isDark = !isDaytime;
+          }
+          if (isDark) {
+            document.documentElement.classList.add('dark-theme', 'dark');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#0B1120');
+          } else {
+            document.documentElement.classList.add('light-theme');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#f5f7fa');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#090d16] text-neutral-100 antialiased font-sans selection:bg-amber-500/30 selection:text-amber-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

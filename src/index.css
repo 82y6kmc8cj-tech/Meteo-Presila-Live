@@ -1,0 +1,366 @@
+@import "tailwindcss";
+
+@layer base {
+  * {
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  .light-theme * {
+    border-color: rgba(0, 0, 0, 0.08);
+  }
+  body {
+    background-color: #090d16;
+    color: #f1f5f9;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+  body.light-theme {
+    background-color: #f5f7fa;
+    color: #0f172a;
+  }
+  body.dark-theme {
+    background-color: #090d16;
+    color: #f1f5f9;
+  }
+  font-mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+}
+
+/* ======================================================== */
+/* TRANSIZIONI FLUIDE TEMA (BACKGROUND, COLOR, BORDER)     */
+/* ======================================================== */
+html,
+body,
+#root,
+main,
+header,
+nav,
+div[class*="bg-"],
+section,
+article,
+aside,
+p,
+span,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+button {
+  transition: background-color 0.4s ease, color 0.4s ease, border-color 0.4s ease;
+}
+
+/* Esclusione transizioni su animazioni e spin per evitare tremolii */
+.animate-spin,
+.animate-pulse,
+.animate-ping,
+svg,
+svg *,
+canvas,
+iframe,
+.recharts-wrapper,
+.recharts-wrapper * {
+  transition: none !important;
+}
+
+/* ======================================================== */
+/* TEMA GIORNO (LIGHT MODE: #F5F7FA / #FFFFFF)              */
+/* ======================================================== */
+html.light-theme,
+body.light-theme {
+  background-color: #f5f7fa !important;
+  color: #0f172a !important;
+}
+
+.light-theme * {
+  border-color: rgba(0, 0, 0, 0.08);
+}
+
+/* Sfondo contenitore radice e main */
+.light-theme .bg-\[\#090d16\] {
+  background-color: #f5f7fa !important;
+  color: #0f172a !important;
+}
+
+/* Header in light mode */
+.light-theme header,
+.light-theme header.bg-\[\#090d16\]\/95 {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  border-bottom-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+/* Bottom Bar in light mode */
+.light-theme nav.fixed.bottom-0,
+.light-theme nav.bg-\[\#090d16\]\/95 {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-top-color: #e2e8f0 !important;
+  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+}
+
+.light-theme nav.fixed.bottom-0 button {
+  color: #64748b;
+}
+
+.light-theme nav.fixed.bottom-0 button:hover {
+  color: #0f172a;
+}
+
+/* Schede principali in light mode: elevazione bianca e bordi puliti */
+.light-theme .bg-slate-900,
+.light-theme .bg-slate-900\/95,
+.light-theme .bg-slate-900\/90,
+.light-theme .bg-slate-900\/80,
+.light-theme .bg-slate-900\/70,
+.light-theme .bg-slate-900\/60,
+.light-theme .bg-slate-900\/50,
+.light-theme .bg-neutral-900,
+.light-theme .bg-neutral-900\/95,
+.light-theme .bg-neutral-900\/90,
+.light-theme .bg-neutral-900\/80,
+.light-theme .bg-neutral-900\/70,
+.light-theme .bg-neutral-900\/60,
+.light-theme .bg-neutral-900\/50,
+.light-theme .bg-neutral-900\/40,
+.light-theme .bg-neutral-850,
+.light-theme .bg-slate-950,
+.light-theme .bg-slate-950\/90,
+.light-theme .bg-slate-950\/80,
+.light-theme .bg-slate-950\/70,
+.light-theme .bg-slate-950\/60,
+.light-theme .bg-slate-950\/50,
+.light-theme .bg-neutral-950,
+.light-theme .bg-neutral-950\/95,
+.light-theme .bg-neutral-950\/90,
+.light-theme .bg-neutral-950\/85,
+.light-theme .bg-neutral-950\/80,
+.light-theme .bg-neutral-950\/75,
+.light-theme .bg-neutral-950\/70,
+.light-theme .bg-neutral-950\/60,
+.light-theme .bg-neutral-950\/50,
+.light-theme .bg-neutral-950\/40,
+.light-theme .bg-neutral-950\/25 {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 4px 16px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -2px rgba(15, 23, 42, 0.03);
+}
+
+/* Sotto-box e tessere dati interne */
+.light-theme .bg-white\/\[0\.04\],
+.light-theme .bg-white\/5,
+.light-theme .bg-white\/10,
+.light-theme .bg-slate-800,
+.light-theme .bg-slate-800\/90,
+.light-theme .bg-slate-800\/80,
+.light-theme .bg-slate-800\/60,
+.light-theme .bg-slate-800\/50,
+.light-theme .bg-slate-800\/40,
+.light-theme .bg-slate-800\/30,
+.light-theme .bg-neutral-800,
+.light-theme .bg-neutral-800\/90,
+.light-theme .bg-neutral-800\/80,
+.light-theme .bg-neutral-800\/60,
+.light-theme .bg-neutral-800\/50,
+.light-theme .bg-neutral-800\/40,
+.light-theme .bg-neutral-800\/30,
+.light-theme .bg-neutral-700,
+.light-theme .bg-neutral-700\/80,
+.light-theme .bg-neutral-700\/40,
+.light-theme .bg-slate-700 {
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+}
+
+/* Hover su elementi e pulsanti */
+.light-theme .hover\:bg-neutral-800:hover,
+.light-theme .hover\:bg-neutral-850:hover,
+.light-theme .hover\:bg-slate-800:hover,
+.light-theme .hover\:bg-slate-850:hover {
+  background-color: #f1f5f9 !important;
+}
+
+/* Testi scuri ad alto contrasto */
+.light-theme .text-white,
+.light-theme .text-slate-100,
+.light-theme .text-neutral-100 {
+  color: #0f172a !important;
+}
+
+/* Eccezione: testi forzati in bianco su card scure o intestazioni esplicite richieste (es. Previsione Giornaliera) */
+.force-white,
+.light-theme .force-white,
+.light-theme h1.force-white,
+.light-theme h2.force-white,
+.light-theme h3.force-white,
+.light-theme span.force-white,
+.light-theme p.force-white {
+  color: #ffffff !important;
+}
+
+.light-theme .text-slate-200,
+.light-theme .text-neutral-200,
+.light-theme .text-slate-300,
+.light-theme .text-neutral-300 {
+  color: #1e293b !important;
+}
+
+.light-theme .text-slate-400,
+.light-theme .text-neutral-400 {
+  color: #64748b !important;
+}
+
+.light-theme .text-slate-500,
+.light-theme .text-neutral-500 {
+  color: #94a3b8 !important;
+}
+
+/* Bordi chiari */
+.light-theme .border-white\/10,
+.light-theme .border-white\/5,
+.light-theme .border-white\/\[0\.08\],
+.light-theme .border-white\/15,
+.light-theme .border-white\/20,
+.light-theme .border-slate-800,
+.light-theme .border-neutral-800,
+.light-theme .border-slate-800\/80,
+.light-theme .border-neutral-800\/80,
+.light-theme .border-slate-700,
+.light-theme .border-neutral-700 {
+  border-color: #e2e8f0 !important;
+}
+
+/* Accenti colorati ottimizzati per contrasto su sfondo chiaro */
+.light-theme .text-cyan-400 { color: #0891b2 !important; }
+.light-theme .text-cyan-300 { color: #0284c7 !important; }
+.light-theme .text-teal-400 { color: #0d9488 !important; }
+.light-theme .text-teal-300 { color: #0f766e !important; }
+.light-theme .text-emerald-400 { color: #059669 !important; }
+.light-theme .text-emerald-300 { color: #047857 !important; }
+.light-theme .text-amber-400 { color: #d97706 !important; }
+.light-theme .text-amber-300 { color: #b45309 !important; }
+.light-theme .text-rose-400 { color: #e11d48 !important; }
+.light-theme .text-rose-300 { color: #be123c !important; }
+.light-theme .text-blue-400 { color: #2563eb !important; }
+.light-theme .text-blue-300 { color: #1d4ed8 !important; }
+.light-theme .text-indigo-400 { color: #4f46e5 !important; }
+.light-theme .text-indigo-300 { color: #4338ca !important; }
+.light-theme .text-purple-400 { color: #7c3aed !important; }
+.light-theme .text-purple-300 { color: #6d28d9 !important; }
+
+/* Gradienti header moduli in light mode */
+.light-theme .from-slate-900 {
+  --tw-gradient-from: #ffffff !important;
+}
+.light-theme .via-teal-950\/60,
+.light-theme .via-indigo-950 {
+  --tw-gradient-via: #f1f5f9 !important;
+}
+.light-theme .to-slate-900 {
+  --tw-gradient-to: #ffffff !important;
+}
+
+/* Badge Configurazione Riconosciuta nel Modulo Sinottico: sempre ad alto contrasto con testo Bianco #FFFFFF */
+.synoptic-recognized-badge,
+.synoptic-recognized-badge *,
+.light-theme .synoptic-recognized-badge,
+.light-theme .synoptic-recognized-badge *,
+.dark-theme .synoptic-recognized-badge,
+.dark-theme .synoptic-recognized-badge * {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+/* Pulsanti default */
+.light-theme button.bg-neutral-900,
+.light-theme button.bg-slate-900,
+.light-theme button.bg-slate-800 {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #1e293b !important;
+}
+
+.light-theme button.bg-neutral-900:hover,
+.light-theme button.bg-slate-900:hover,
+.light-theme button.bg-slate-800:hover {
+  background-color: #f1f5f9 !important;
+}
+
+/* Tabelle */
+.light-theme table thead {
+  background-color: #f1f5f9 !important;
+  color: #475569 !important;
+  border-color: #e2e8f0 !important;
+}
+
+.light-theme table tbody tr:hover {
+  background-color: #f8fafc !important;
+}
+
+.light-theme table tbody tr {
+  border-color: #e2e8f0 !important;
+}
+
+/* Scrollbar in light theme */
+.light-theme ::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+.light-theme ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+
+.light-theme ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Custom scrollbar dark */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #090d16;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+@keyframes pulseGlow {
+  0%, 100% { opacity: 0.8; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+
+.animate-pulse-glow {
+  animation: pulseGlow 2.5s infinite ease-in-out;
+}
+
+/* Stabilizzazione anti-tremolio pulsanti di aggiornamento e icone interattive */
+button,
+[role="button"],
+.stabilized-btn,
+.btn-refresh {
+  transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-font-smoothing: subpixel-antialiased;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+
+.animate-shake {
+  animation: shake 0.4s ease-in-out;
+}
+
