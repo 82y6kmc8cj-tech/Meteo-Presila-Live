@@ -109,9 +109,67 @@ export interface OpenMeteoSynopticLive {
       conclusion: string;
     };
   };
+  runInfo?: {
+    activeRun: string;
+    runHour: string;
+    runDate: string;
+    nextRun: string;
+    modelCycle: string;
+  };
 }
 
-const STORAGE_KEY = 'open_meteo_synoptic_cache_v4';
+const STORAGE_KEY = 'open_meteo_synoptic_cache_v5';
+
+/**
+ * Calcola la corsa attiva (00Z, 06Z, 12Z, 18Z) dei modelli globali (GFS/ICON/ECMWF)
+ * sincronizzando rigorosamente la data al giorno corrente ed eliminando blocchi su cache stantie.
+ */
+export function getSynopticModelRunCycle(): {
+  activeRun: string;
+  runHour: string;
+  runDate: string;
+  nextRun: string;
+  modelCycle: string;
+} {
+  const now = new Date();
+  const utcHour = now.getUTCHours();
+  const utcMinute = now.getUTCMinutes();
+  const totalMins = utcHour * 60 + utcMinute;
+
+  let runHour = '00Z';
+  let nextRun = '06Z (~10:45 CET)';
+  const runDateObj = new Date(now);
+
+  if (totalMins >= 21 * 60 + 45) {
+    runHour = '18Z';
+    nextRun = '00Z (~04:45 CET)';
+  } else if (totalMins >= 15 * 60 + 45) {
+    runHour = '12Z';
+    nextRun = '18Z (~22:45 CET)';
+  } else if (totalMins >= 9 * 60 + 45) {
+    runHour = '06Z';
+    nextRun = '12Z (~16:45 CET)';
+  } else if (totalMins >= 3 * 60 + 45) {
+    runHour = '00Z';
+    nextRun = '06Z (~10:45 CET)';
+  } else {
+    runDateObj.setDate(runDateObj.getDate() - 1);
+    runHour = '18Z';
+    nextRun = '00Z (~04:45 CET)';
+  }
+
+  const runDate = runDateObj.toISOString().slice(0, 10);
+  const dayStr = runDateObj.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+  const activeRun = `Corsa ${runHour} (${dayStr})`;
+
+  return {
+    activeRun,
+    runHour,
+    runDate,
+    nextRun,
+    modelCycle: `NWP Global Model Cycle ${runHour}`
+  };
+}
 
 /**
  * Converte i gradi del vento nella nomenclatura della Rosa dei Venti in Italiano
@@ -328,7 +386,8 @@ export function parseOpenMeteoSynopticResponse(json: any): OpenMeteoSynopticLive
       plus72h: step72h,
       plus120h: step120h
     },
-    analysis
+    analysis,
+    runInfo: getSynopticModelRunCycle()
   };
 }
 
@@ -378,10 +437,15 @@ export function getStoredSynopticData(): OpenMeteoSynopticLive | null {
  */
 export async function fetchOpenMeteoSynoptic(force = false): Promise<OpenMeteoSynopticLive> {
   const now = Date.now();
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const currentCycle = getSynopticModelRunCycle();
 
-  // Se non forzato, sono passati meno di 5 minuti ed è della giornata odierna, usa la cache
-  if (!force && inMemoryLiveCache && inMemoryLiveCache.acquiredAt?.startsWith(todayIso) && (now - lastFetchTime < 300000)) {
+  // Invalida la cache se la corsa del modello attiva è cambiata (es. rollover 00Z/06Z/12Z/18Z)
+  if (inMemoryLiveCache && inMemoryLiveCache.runInfo && inMemoryLiveCache.runInfo.runHour !== currentCycle.runHour) {
+    inMemoryLiveCache = null;
+  }
+
+  // Se non forzato, sono passati meno di 5 minuti ed è della medesima corsa attiva odierna, usa la cache
+  if (!force && inMemoryLiveCache && (now - lastFetchTime < 300000)) {
     return inMemoryLiveCache;
   }
 

@@ -31,6 +31,8 @@ export interface EnsembleSpaghettiResponse {
     nextRun: string;
     lastUpdated: string;
     updateFrequency: string;
+    runHour?: string;
+    runDate?: string;
   };
   memberKeys: {
     temp850: string[];
@@ -39,6 +41,74 @@ export interface EnsembleSpaghettiResponse {
   };
   series: EnsembleSeriesPoint[];
   cached?: boolean;
+}
+
+/**
+ * Calcola in modo dinamico e rigoroso l'ultima corsa (00Z, 06Z, 12Z, 18Z)
+ * disponibile in tempo reale dai centri di calcolo globali (GFS/ECMWF),
+ * sincronizzando data e ora al giorno corrente.
+ */
+export function calculateCurrentModelRun(model: 'gfs' | 'ecmwf'): {
+  activeRun: string;
+  runHour: string;
+  runDate: string;
+  nextRun: string;
+  lastUpdated: string;
+  updateFrequency: string;
+} {
+  const now = new Date();
+  const utcHour = now.getUTCHours();
+  const utcMinute = now.getUTCMinutes();
+  const totalMins = utcHour * 60 + utcMinute;
+
+  let runHour = '00Z';
+  let nextRun = '06Z (~10:45 CET)';
+  const runDateObj = new Date(now);
+
+  if (model === 'ecmwf') {
+    if (totalMins >= 19 * 60) {
+      runHour = '12Z';
+      nextRun = '00Z (~07:00 UTC)';
+    } else if (totalMins >= 7 * 60) {
+      runHour = '00Z';
+      nextRun = '12Z (~19:00 UTC)';
+    } else {
+      runDateObj.setDate(runDateObj.getDate() - 1);
+      runHour = '12Z';
+      nextRun = '00Z (~07:00 UTC)';
+    }
+  } else {
+    if (totalMins >= 21 * 60 + 45) {
+      runHour = '18Z';
+      nextRun = '00Z (~04:45 CET)';
+    } else if (totalMins >= 15 * 60 + 45) {
+      runHour = '12Z';
+      nextRun = '18Z (~22:45 CET)';
+    } else if (totalMins >= 9 * 60 + 45) {
+      runHour = '06Z';
+      nextRun = '12Z (~16:45 CET)';
+    } else if (totalMins >= 3 * 60 + 45) {
+      runHour = '00Z';
+      nextRun = '06Z (~10:45 CET)';
+    } else {
+      runDateObj.setDate(runDateObj.getDate() - 1);
+      runHour = '18Z';
+      nextRun = '00Z (~04:45 CET)';
+    }
+  }
+
+  const runDate = runDateObj.toISOString().slice(0, 10);
+  const dayStr = runDateObj.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+  const activeRun = `Corsa ${runHour} (${dayStr})`;
+
+  return {
+    activeRun,
+    runHour,
+    runDate,
+    nextRun,
+    lastUpdated: now.toISOString(),
+    updateFrequency: model === 'ecmwf' ? '12h (00Z / 12Z)' : '6h (00Z / 06Z / 12Z / 18Z)'
+  };
 }
 
 export async function fetchSpaghettiEnsemble(model: 'gfs' | 'ecmwf' = 'gfs', force = false): Promise<EnsembleSpaghettiResponse> {
@@ -143,12 +213,7 @@ export async function fetchSpaghettiEnsemble(model: 'gfs' | 'ecmwf' = 'gfs', for
         modelFullName: model === 'ecmwf' ? 'ECMWF IFS-ENS' : 'NCEP GEFS',
         totalMembers: temp850Keys.length,
         forecastDays,
-        runInfo: {
-          activeRun: 'Live Open-Meteo',
-          nextRun: 'Ogni 6h',
-          lastUpdated: new Date().toISOString(),
-          updateFrequency: '4 volte al giorno'
-        },
+        runInfo: calculateCurrentModelRun(model),
         memberKeys: {
           temp850: temp850Keys,
           temp2m: temp2mKeys,
@@ -275,12 +340,7 @@ function generateClientFallbackEnsemble(model: 'gfs' | 'ecmwf'): EnsembleSpaghet
     modelFullName: model === 'ecmwf' ? 'ECMWF IFS-ENS' : 'NCEP GEFS',
     totalMembers: memberCount,
     forecastDays,
-    runInfo: {
-      activeRun: '00z',
-      nextRun: model === 'gfs' ? '06z' : '12z',
-      lastUpdated: new Date().toISOString(),
-      updateFrequency: model === 'gfs' ? 'Ogni 6h' : 'Ogni 12h'
-    },
+    runInfo: calculateCurrentModelRun(model),
     memberKeys: {
       temp850: temp850Keys,
       temp2m: temp2mKeys,

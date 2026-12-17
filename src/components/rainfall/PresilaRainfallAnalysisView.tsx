@@ -190,9 +190,12 @@ export const PresilaRainfallAnalysisView: React.FC<PresilaRainfallAnalysisViewPr
 
     const daysCount = currentDay;
     const isNov2026 = currentYear === 2026 && currentMonth === 11;
-    // Baseline consolidata ufficiale LineaMeteo valida SOLO per Novembre 2026 (1..10 Novembre)
+    const isDec2026 = currentYear === 2026 && currentMonth === 12;
+    // Baseline consolidata ufficiale LineaMeteo valida per Novembre e Dicembre 2026
     const nov2026CelicoBaseline = [0, 6.6, 26.7, 0.3, 0.0, 0.0, 2.5, 5.1, 0.5, 0.0, 1.0];
     const nov2026CasoleBaseline = [0, 8.6, 31.2, 0.0, 0.3, 0.0, 0.8, 9.9, 0.3, 0.0, 1.0];
+    const dec2026CelicoBaseline = [0, 0.8, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.1, 1.5, 11.7, 6.1, 0.0, 0.0, 0.0];
+    const dec2026CasoleBaseline = [0, 0.0, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
 
     const officialCelicoRecords = [
       ...officialCelicoArchive,
@@ -243,8 +246,13 @@ export const PresilaRainfallAnalysisView: React.FC<PresilaRainfallAnalysisViewPr
         const novBaselineCasole =
           isNov2026 && d < nov2026CasoleBaseline.length ? nov2026CasoleBaseline[d] : 0;
 
-        cMm = Math.max(officialCelicoRain, novBaselineCelico, savedCelico);
-        kMm = Math.max(officialCasoleRain, novBaselineCasole, savedCasole);
+        const decBaselineCelico =
+          isDec2026 && d < dec2026CelicoBaseline.length ? dec2026CelicoBaseline[d] : 0;
+        const decBaselineCasole =
+          isDec2026 && d < dec2026CasoleBaseline.length ? dec2026CasoleBaseline[d] : 0;
+
+        cMm = Math.max(officialCelicoRain, novBaselineCelico, decBaselineCelico, savedCelico);
+        kMm = Math.max(officialCasoleRain, novBaselineCasole, decBaselineCasole, savedCasole);
       }
 
       try {

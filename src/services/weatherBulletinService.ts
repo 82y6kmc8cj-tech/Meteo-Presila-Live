@@ -9,8 +9,15 @@ import {
 import { getWmoCondition } from './weatherForecastService';
 import { getStationDailyLogs, lineameteoEntryToDailyLog, StationDailyLog } from './storageService';
 import {
+  CELICO_DICEMBRE_2026_DAILY,
+  CASOLE_DICEMBRE_2026_DAILY,
+  CELICO_NOVEMBRE_2026_DAILY,
+  CASOLE_NOVEMBRE_2026_DAILY,
+  CELICO_OTTOBRE_2026_DAILY,
+  CASOLE_OTTOBRE_2026_DAILY,
   CELICO_SETTEMBRE_2026_DAILY,
-  CELICO_SETTEMBRE_2025_DAILY
+  CELICO_SETTEMBRE_2025_DAILY,
+  CASOLE_SETTEMBRE_2026_DAILY
 } from '../data/lineameteoDailyRecords';
 import { fetchTomorrowForecast } from './tomorrowForecastService';
 import { fetchOpenMeteoHighRes } from './openMeteoHighResClient';
@@ -18,6 +25,21 @@ import { getRomeDateISO, getRomeTomorrowDateISO, isDevOrPreviewEnvironment } fro
 import { calibrateWind } from './windCalibrationEngine';
 import { calibrateDailyForecastMinMax, isCalmInversionObserved } from './thermalCalibrationEngine';
 import { enforceRainCoherence } from '../utils/rainCoherence';
+
+export const ALL_CONSOLIDATED_CELICO_RECORDS = [
+  ...CELICO_DICEMBRE_2026_DAILY,
+  ...CELICO_NOVEMBRE_2026_DAILY,
+  ...CELICO_OTTOBRE_2026_DAILY,
+  ...CELICO_SETTEMBRE_2026_DAILY,
+  ...CELICO_SETTEMBRE_2025_DAILY
+];
+
+export const ALL_CONSOLIDATED_CASOLE_RECORDS = [
+  ...CASOLE_DICEMBRE_2026_DAILY,
+  ...CASOLE_NOVEMBRE_2026_DAILY,
+  ...CASOLE_OTTOBRE_2026_DAILY,
+  ...CASOLE_SETTEMBRE_2026_DAILY
+];
 
 const CASOLE_COORDS = { lat: 39.2908, lon: 16.3378, elevation: 671, name: 'Casole Bruzio' };
 const CELICO_COORDS = { lat: 39.3178, lon: 16.3340, elevation: 820, name: 'Celico' };
@@ -66,7 +88,7 @@ export function getActualStationYesterday(
     let log: StationDailyLog | null = celicoLogs[yDateStr] || null;
 
     if (!log) {
-      const lineameteoEntry = [...CELICO_SETTEMBRE_2026_DAILY, ...CELICO_SETTEMBRE_2025_DAILY].find(e => e.date === yDateStr);
+      const lineameteoEntry = ALL_CONSOLIDATED_CELICO_RECORDS.find(e => e.date === yDateStr);
       if (lineameteoEntry) {
         log = lineameteoEntryToDailyLog(lineameteoEntry);
       }
@@ -94,7 +116,7 @@ export function getActualStationYesterday(
     }
 
     // Se la giornata esatta di ieri non è archiviata, cerca l'ultima rilevazione effettiva registrata dalla stazione
-    const allCelico = [...CELICO_SETTEMBRE_2026_DAILY].sort((a, b) => b.date.localeCompare(a.date));
+    const allCelico = [...ALL_CONSOLIDATED_CELICO_RECORDS].sort((a, b) => b.date.localeCompare(a.date));
     const latest = allCelico[0];
     if (latest) {
       return {
@@ -126,7 +148,14 @@ export function getActualStationYesterday(
   } else {
     // Casole Bruzio (ICASAL84)
     const casoleLogs = getStationDailyLogs('ICASAL84');
-    const log: StationDailyLog | null = casoleLogs[yDateStr] || null;
+    let log: StationDailyLog | null = casoleLogs[yDateStr] || null;
+
+    if (!log) {
+      const lineameteoCasole = ALL_CONSOLIDATED_CASOLE_RECORDS.find(e => e.date === yDateStr);
+      if (lineameteoCasole) {
+        log = lineameteoEntryToDailyLog(lineameteoCasole);
+      }
+    }
 
     if (log) {
       const rain = Number(log.precipTotal.toFixed(1));
@@ -391,7 +420,7 @@ function buildFallbackBulletin(pws?: PwsObservationData | null): WeatherBulletin
   let rainCelicoTot = 0;
   let rainyCount = 0;
 
-  const celicoEntries = [...CELICO_SETTEMBRE_2026_DAILY, ...CELICO_SETTEMBRE_2025_DAILY];
+  const celicoEntries = ALL_CONSOLIDATED_CELICO_RECORDS;
   const casoleLogs = getStationDailyLogs('ICASAL84');
 
   for (let i = 7; i >= 1; i--) {
@@ -618,7 +647,7 @@ export async function fetchWeatherBulletin(pws?: PwsObservationData | null, forc
     let minTempLoc = 'Celico';
     let minTempDate = '';
 
-    const celicoEntries = [...CELICO_SETTEMBRE_2026_DAILY, ...CELICO_SETTEMBRE_2025_DAILY];
+    const celicoEntries = ALL_CONSOLIDATED_CELICO_RECORDS;
     const celicoLogs = getStationDailyLogs('CELICO_2610');
     const casoleLogs = getStationDailyLogs('ICASAL84');
 

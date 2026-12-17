@@ -24,6 +24,8 @@ import { PwsObservationData } from '../types';
 import { fetchCurrentPwsData } from './pwsService';
 import { getStationDailyLogs } from './storageService';
 import {
+  CELICO_DICEMBRE_2026_DAILY,
+  CASOLE_DICEMBRE_2026_DAILY,
   CELICO_SETTEMBRE_2026_DAILY,
   CASOLE_SETTEMBRE_2026_DAILY,
   CELICO_OGGI_PROVVISORIO,
@@ -143,34 +145,35 @@ export async function generatePresilaMorningBulletin(
   // Archivio consolidato LineaMeteo e provvisori odierni
   const curCelicoArchive = getLineameteoDailyRecordsForMonth(now.getFullYear(), now.getMonth() + 1, '2610');
   const curCasoleArchive = getLineameteoDailyRecordsForMonth(now.getFullYear(), now.getMonth() + 1, '3124');
-  const yesterdayCelicoEntry = curCelicoArchive.find(e => e.date === yesterdayIso) || curCelicoArchive[curCelicoArchive.length - 1] || CELICO_SETTEMBRE_2026_DAILY[CELICO_SETTEMBRE_2026_DAILY.length - 1];
-  const yesterdayCasoleEntry = curCasoleArchive.find(e => e.date === yesterdayIso) || curCasoleArchive[curCasoleArchive.length - 1] || CASOLE_SETTEMBRE_2026_DAILY[CASOLE_SETTEMBRE_2026_DAILY.length - 1];
+  const yesterdayCelicoEntry = curCelicoArchive.find(e => e.date === yesterdayIso) || curCelicoArchive[curCelicoArchive.length - 1] || CELICO_DICEMBRE_2026_DAILY[CELICO_DICEMBRE_2026_DAILY.length - 1];
+  const yesterdayCasoleEntry = curCasoleArchive.find(e => e.date === yesterdayIso) || curCasoleArchive[curCasoleArchive.length - 1] || CASOLE_DICEMBRE_2026_DAILY[CASOLE_DICEMBRE_2026_DAILY.length - 1];
   const celicoTodayEntry = CELICO_OGGI_PROVVISORIO;
   const casoleTodayEntry = CASOLE_OGGI_PROVVISORIO;
 
   // Parametri Casole Bruzio (671m)
-  const casoleTemp = casolePws?.temp ?? (casoleTodayEntry?.tempMax ? casoleTodayEntry.tempMax - 1.7 : 20.4);
-  const casoleHumidity = casolePws?.humidity ?? (casoleTodayEntry?.humidityAvg ?? 48);
+  const defaultSeasonalTemp = openMeteoLiveInput?.current?.t2mC ?? 7.8;
+  const casoleTemp = casolePws?.temp ?? (casoleTodayEntry?.tempMax ? casoleTodayEntry.tempMax - 1.7 : defaultSeasonalTemp);
+  const casoleHumidity = casolePws?.humidity ?? (casoleTodayEntry?.humidityAvg ?? 72);
   const casoleWindSpeed = casolePws?.windSpeed ?? (casoleTodayEntry?.windSpeedAvg ?? 5.4);
   const casoleWindGust = casolePws?.windGust ?? (casoleTodayEntry?.windGustMax ?? 13.7);
   const casoleWindDirDeg = casolePws?.winddir ?? 260;
-  const casolePressure = casolePws?.pressure ?? (casoleTodayEntry?.pressureAvg ?? 1023.4);
-  const casoleTMin = casolePws?.tempMinToday ?? (casoleTodayEntry?.tempMin ?? 10.6);
-  const casoleTMax = casolePws?.tempMaxToday ?? (casoleTodayEntry?.tempMax ?? 22.1);
+  const casolePressure = casolePws?.pressure ?? (casoleTodayEntry?.pressureAvg ?? 1018.4);
+  const casoleTMin = casolePws?.tempMinToday ?? (casoleTodayEntry?.tempMin ?? 4.2);
+  const casoleTMax = casolePws?.tempMaxToday ?? (casoleTodayEntry?.tempMax ?? 12.1);
   const casoleRain1h = casolePws?.precipRate ?? 0.0;
   const casoleRain24h = casolePws?.precipTotal ?? (casoleTodayEntry?.precipTotal ?? 0.0);
   const casoleDewPoint = casolePws?.dewpt ?? calculateDewPoint(casoleTemp, casoleHumidity);
   const casoleFeelsLike = calculateFeelsLike(casoleTemp, casoleWindSpeed, casoleHumidity);
 
   // Parametri Celico #2610 (820m)
-  const celicoTemp = celicoPws?.temp ?? (celicoTodayEntry?.tempMin ? celicoTodayEntry.tempMin + 7.1 : 18.2);
-  const celicoHumidity = celicoPws?.humidity ?? (celicoTodayEntry?.humidityAvg ?? 48);
-  const celicoWindSpeed = celicoPws?.windSpeed ?? (celicoTodayEntry?.windSpeedAvg ?? 8.5);
-  const celicoWindGust = celicoPws?.windGust ?? (celicoTodayEntry?.windGustMax ?? 18.5);
+  const celicoTemp = celicoPws?.temp ?? (celicoTodayEntry?.tempMin ? celicoTodayEntry.tempMin + 2.5 : (defaultSeasonalTemp - 0.9));
+  const celicoHumidity = celicoPws?.humidity ?? (celicoTodayEntry?.humidityAvg ?? 76);
+  const celicoWindSpeed = celicoPws?.windSpeed ?? (celicoTodayEntry?.windSpeedAvg ?? 6.5);
+  const celicoWindGust = celicoPws?.windGust ?? (celicoTodayEntry?.windGustMax ?? 16.5);
   const celicoWindDirDeg = celicoPws?.winddir ?? 270;
-  const celicoPressure = celicoPws?.pressure ?? (celicoTodayEntry?.pressureAvg ?? 1024.4);
-  const celicoTMin = celicoPws?.tempMinToday ?? (celicoTodayEntry?.tempMin ?? 11.1);
-  const celicoTMax = celicoPws?.tempMaxToday ?? (celicoTodayEntry?.tempMax ?? 19.8);
+  const celicoPressure = celicoPws?.pressure ?? (celicoTodayEntry?.pressureAvg ?? 1018.4);
+  const celicoTMin = celicoPws?.tempMinToday ?? (celicoTodayEntry?.tempMin ?? 2.8);
+  const celicoTMax = celicoPws?.tempMaxToday ?? (celicoTodayEntry?.tempMax ?? 9.8);
   const celicoRain1h = celicoPws?.precipRate ?? 0.0;
   const celicoRain24h = celicoPws?.precipTotal ?? (celicoTodayEntry?.precipTotal ?? 0.0);
   const celicoDewPoint = celicoPws?.dewpt ?? calculateDewPoint(celicoTemp, celicoHumidity);
