@@ -107,11 +107,11 @@ export const PresilaWindAnalysisView: React.FC<PresilaWindAnalysisViewProps> = (
     return getCasoleWindYearSummary(monthlyProfileYear);
   }, [monthlyProfileYear]);
 
-  // Dati PWS live e storico
+  // Dati PWS live e storico (connessi direttamente a DataHub per Celico #2610 e Casole Bruzio #3124)
   const [celicoLive, setCelicoLive] = useState<PwsObservationData | null>(snapshot.rawPwsCelico || null);
   const [casoleLive, setCasoleLive] = useState<PwsObservationData | null>(snapshot.rawPwsCasole || null);
-  const [celicoHistory, setCelicoHistory] = useState<PwsHistoryPoint[]>([]);
-  const [casoleHistory, setCasoleHistory] = useState<PwsHistoryPoint[]>([]);
+  const [celicoHistory, setCelicoHistory] = useState<PwsHistoryPoint[]>(() => snapshot.hourlyCelico || []);
+  const [casoleHistory, setCasoleHistory] = useState<PwsHistoryPoint[]>(() => snapshot.hourlyCasole || []);
 
   // Caricamento dati eolici
   const loadWindData = useCallback(async (force = false) => {
@@ -123,20 +123,28 @@ export const PresilaWindAnalysisView: React.FC<PresilaWindAnalysisViewProps> = (
       const [cLive, kLive, cHist, kHist] = await Promise.allSettled([
         fetchCurrentPwsData('ICELIC2'),
         fetchCurrentPwsData('ICASAL84'),
-        fetchHourlyPwsHistory('ICELIC2'),
-        fetchHourlyPwsHistory('ICASAL84')
+        fetchHourlyPwsHistory('ICELIC2', force),
+        fetchHourlyPwsHistory('ICASAL84', force)
       ]);
 
       if (cLive.status === 'fulfilled' && cLive.value) setCelicoLive(cLive.value);
       if (kLive.status === 'fulfilled' && kLive.value) setCasoleLive(kLive.value);
-      if (cHist.status === 'fulfilled') setCelicoHistory(cHist.value);
-      if (kHist.status === 'fulfilled') setCasoleHistory(kHist.value);
+      if (cHist.status === 'fulfilled' && cHist.value && cHist.value.length > 0) {
+        setCelicoHistory(cHist.value);
+      } else if (snapshot.hourlyCelico && snapshot.hourlyCelico.length > 0) {
+        setCelicoHistory(snapshot.hourlyCelico);
+      }
+      if (kHist.status === 'fulfilled' && kHist.value && kHist.value.length > 0) {
+        setCasoleHistory(kHist.value);
+      } else if (snapshot.hourlyCasole && snapshot.hourlyCasole.length > 0) {
+        setCasoleHistory(snapshot.hourlyCasole);
+      }
     } catch (err) {
       console.warn('Avviso caricamento dati vento:', err);
     } finally {
       setIsRefreshing(false);
     }
-  }, [refreshNow]);
+  }, [refreshNow, snapshot.hourlyCelico, snapshot.hourlyCasole]);
 
   useEffect(() => {
     loadWindData(false);
@@ -144,11 +152,17 @@ export const PresilaWindAnalysisView: React.FC<PresilaWindAnalysisViewProps> = (
     return () => clearInterval(interval);
   }, [loadWindData]);
 
-  // Sincronizza quando snapshot cambia
+  // Sincronizza quando snapshot cambia (permette ricalcolo immediato su ogni aggiornamento live da DataHub)
   useEffect(() => {
     if (snapshot.rawPwsCelico) setCelicoLive(snapshot.rawPwsCelico);
     if (snapshot.rawPwsCasole) setCasoleLive(snapshot.rawPwsCasole);
-  }, [snapshot.rawPwsCelico, snapshot.rawPwsCasole]);
+    if (snapshot.hourlyCelico && snapshot.hourlyCelico.length > 0) {
+      setCelicoHistory(snapshot.hourlyCelico);
+    }
+    if (snapshot.hourlyCasole && snapshot.hourlyCasole.length > 0) {
+      setCasoleHistory(snapshot.hourlyCasole);
+    }
+  }, [snapshot.rawPwsCelico, snapshot.rawPwsCasole, snapshot.hourlyCelico, snapshot.hourlyCasole]);
 
   // Genera punti storici per il grafico (in base alla modalità selezionata: 24h rolling o giornata odierna da 00:00)
   const history24h = useMemo(() => {

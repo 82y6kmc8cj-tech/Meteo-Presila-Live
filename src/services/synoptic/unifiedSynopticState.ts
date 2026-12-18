@@ -258,9 +258,9 @@ export const SYNOPTIC_PATTERNS_CONFIG: Record<SynopticPatternId, SynopticPattern
 
   SACCATURA_BALCANICA: {
     id: 'SACCATURA_BALCANICA',
-    badgeLabel: 'Saccatura Balcanica / Rientro Freddo da Est',
-    badgeSubtitle: 'Stau Orientale & Foehn Favonico',
-    fullTitle: 'Saccatura Balcanica / Rientro Freddo da Est (Stau Ionico & Calo Termico)',
+    badgeLabel: 'Circolazione da Nord-Est / Flusso Orientale',
+    badgeSubtitle: 'Brezza Catabatica & Aria Tersa',
+    fullTitle: 'Circolazione da Nord-Est / Flusso Orientale (Aria Tersa & Venti da Crinale)',
     colorTheme: 'blue-cobalt',
     gradientClass: 'bg-gradient-to-r from-blue-700 via-indigo-700 to-blue-900',
     borderClass: 'border-blue-300',
@@ -272,12 +272,12 @@ export const SYNOPTIC_PATTERNS_CONFIG: Record<SynopticPatternId, SynopticPattern
       boxShadow: '0 4px 14px rgba(29, 78, 216, 0.45)'
     },
     presilaMicroclimaticSynthesis:
-      "Saccatura Balcanica con discesa di masse d'aria fredda continentale nord-orientale verso il Mezzogiorno. Sul versante presilano l'interazione orografica con l'altopiano della Sila è netta: stau lungo i versanti ionici orientali, mentre su Celico (820m) e Casole Bruzio (671m) i venti di Grecale e Tramontana valicano il crinale silano generando aria più secca al suolo, calo termico e possibili addensamenti sui rilievi.",
+      "Flusso d'aria continentale nord-orientale verso il Mezzogiorno. Sul versante presilano l'interazione orografica con l'altopiano della Sila genera brezze catabatiche e venti da crinale (Grecale/Tramontana) con aria tersa, visibilità limpida sulla Valle del Crati e assenza di perturbazioni organizzate.",
     presilaLocalImpactDetails: {
-      stauOrFoehn: 'Marcato stau su Sila orientale, parziale Foehn favonico verso Celico/Valle del Crati',
-      windDynamics: 'Raffiche fredde e sostenute di Grecale/Tramontana (N/NE, 0°-110°) fino a 35-50 km/h',
-      temperatureRegime: 'Forte anomalia termica negativa a 850 hPa (aria fredda artica/continentale)',
-      convectiveRisk: 'Rovesci orografici intermittenti su crinali orientali, nubi compatte a Celico'
+      stauOrFoehn: 'Ventilazione di caduta favonica verso Celico/Valle del Crati con aria asciutta',
+      windDynamics: 'Brezza catabatica o ventilazione da N/NE (0°-110°) moderata sui crinali',
+      temperatureRegime: 'Aria fresca e tersa con escursione termica notturna favorita dall\'irraggiamento',
+      convectiveRisk: 'Basso o nullo (assenza di sollevamento dinamico o instabilità organizzata)'
     }
   },
 
@@ -457,101 +457,50 @@ export function classifySynopticPatternCore(params: {
     patternId = 'GOCCIA_FREDDA';
     confidenceScore = isSevereColdCutOff ? 96 : 90;
     diagnostic = `Goccia Fredda / Cut-off Ciclonico attivo (Z500 ${z500} gpm, T500 ${t500.toFixed(1)}°C, probabilità pioggia ${precipProb}%): aria fredda in quota e instabilità convettiva sulla Presila.`;
-  } else if (isExactBlandoPromontorio || isExtendedBlandoPromontorio) {
-    patternId = 'BLANDO_PROMONTORIO';
-    confidenceScore = 94;
-    diagnostic = `Campo barico livellato al suolo (MSLP ${mslp.toFixed(1)} hPa >= 1018 hPa) con Z500 intermedio (${z500} gpm) e aria fresca in quota (T500 ${t500.toFixed(1)}°C), pioggia al ${precipProb}%: stabilità atmosferica prevalente, nuvolosità irregolare o velature innocue e assenza di fenomeni organizzati.`;
-  } else if (
-    isNorthEastSector &&
-    (t850 <= 13.0 || deltaT850 <= 0.5 || mslp <= 1018.0 || windSpeed >= 12.0)
-  ) {
-    patternId = 'SACCATURA_BALCANICA';
-    confidenceScore = windDir >= 20 && windDir <= 80 && t850 <= 9.0 ? 96 : 90;
-    if (mslp >= 1016.0) {
-      diagnostic = `Configurazione anticiclonica con rientro freddo continentale dai Balcani: correnti nord-orientali da ${windDir.toFixed(0)}° a ${windSpeed.toFixed(0)} km/h (T850 ${t850.toFixed(1)}°C) e parziale effetto di stau sui versanti orientali della Sila.`;
-    } else {
-      diagnostic = `Saccatura balcanica con afflusso fresco da est: MSLP ${mslp.toFixed(1)} hPa, ventilazione da ${windDir.toFixed(0)}° (N/NE/E) a ${windSpeed.toFixed(0)} km/h, T850 ${t850.toFixed(1)}°C.`;
-    }
-  } else if (mslp >= 1009.5 && mslp <= 1014.5 && windSpeed <= 15.0 && z500 <= 5780) {
-    patternId = 'PALUDE_BARICA';
-    confidenceScore = windSpeed <= 12 ? 93 : 86;
-    diagnostic = `Gradiente barico livellato al suolo (${mslp.toFixed(1)} hPa) con deboli brezze orografiche (${windSpeed.toFixed(0)} km/h) e variabilità locale diurna.`;
-  } else if (
-    mslp <= 1015.0 &&
-    windDir >= 170 &&
-    windDir <= 280 &&
-    (z500 <= 5755 || deltaZ500 <= -10 || windSpeed > 16 || rain24h > 1.5 || precipProb >= 40)
-  ) {
-    patternId = 'SACCATURA_ATLANTICA';
-    confidenceScore = mslp <= 1012 ? 93 : 87;
-    diagnostic = `Pressione al suolo in flessione (${mslp.toFixed(1)} hPa) sotto flusso umido instabile da ${windDir.toFixed(0)}° (S/SW/W) con Z500 a ${z500} gpm.`;
-  } else if (
-    mslp >= 1015.0 &&
-    z500 >= 5720 &&
-    (t850 >= 13.5 || deltaT850 >= 0.5) &&
-    (isSouthWestSector || (isBreezeMicroNoise && z500 >= 5780))
-  ) {
-    patternId = 'ANTICICLONE_AFRICANO';
-    confidenceScore = z500 >= 5800 && t850 >= 16 ? 96 : 90;
-    diagnostic = `Campo anticiclonico solido (MSLP ${mslp.toFixed(1)} hPa, Z500 ${z500} gpm) con massa d'aria subtropicale calda a 850 hPa (${t850.toFixed(1)}°C).`;
-  } else if (
-    mslp >= 1015.5 &&
-    z500 >= 5720 &&
-    isWestNorthWestSector &&
-    t850 <= 17.5 &&
-    t850 >= 7.5 &&
-    !isNorthEastSector &&
-    rain24h === 0 &&
-    !hasMoistureOrRain
-  ) {
-    patternId = 'ANTICICLONE_AZZORRE';
-    confidenceScore = mslp >= 1018 ? 94 : 88;
-    diagnostic = `Pressione al suolo elevata (${mslp.toFixed(1)} hPa, Z500 ${z500} gpm) con ventilazione oceanica da W/NW (${windDir.toFixed(0)}°) e T850 temperata (${t850.toFixed(1)}°C).`;
   } else if (mslp >= 1015.5) {
-    if (z500 < 5720 && precipProb < 30) {
+    // REGIME ANTICICLONICO / ALTA PRESSIONE AL SUOLO (mai saccatura sopra 1015.5 hPa)
+    if (z500 >= 5770 && (t850 >= 13.5 || isSouthWestSector || deltaT850 >= 0.5)) {
+      patternId = 'ANTICICLONE_AFRICANO';
+      confidenceScore = z500 >= 5800 && t850 >= 16 ? 96 : 91;
+      diagnostic = `Campo anticiclonico solido a matrice subtropicale (MSLP ${mslp.toFixed(1)} hPa, Z500 ${z500} gpm) con massa d'aria mite o calda a 850 hPa (${t850.toFixed(1)}°C) e diffusa stabilità atmosferica.`;
+    } else if (z500 >= 5700 && isWestNorthWestSector && t850 >= 7.5 && rain24h === 0) {
+      patternId = 'ANTICICLONE_AZZORRE';
+      confidenceScore = mslp >= 1018 ? 94 : 89;
+      diagnostic = `Anticiclone delle Azzorre proteso verso l'Italia (MSLP ${mslp.toFixed(1)} hPa, Z500 ${z500} gpm) con ventilazione temperata da W/NW (${windDir.toFixed(0)}°) e T850 ${t850.toFixed(1)}°C.`;
+    } else {
       patternId = 'BLANDO_PROMONTORIO';
+      confidenceScore = 93;
+      diagnostic = `Campo barico anticiclonico livellato al suolo (MSLP ${mslp.toFixed(1)} hPa, Z500 ${z500} gpm) con ventilazione da ${windDir.toFixed(0)}° (${windSpeed.toFixed(0)} km/h): tempo asciutto, stabilità atmosferica prevalente e assenza di perturbazioni organizzate.`;
+    }
+  } else if (mslp <= 1012.0) {
+    // REGIME CICLONICO / BASSA PRESSIONE AL SUOLO
+    if (isWesterlySoutherlySector || rain24h >= 2.0 || precipProb >= 40) {
+      patternId = 'SACCATURA_ATLANTICA';
       confidenceScore = 91;
-      diagnostic = `Campo barico livellato (MSLP ${mslp.toFixed(1)} hPa, Z500 ${z500} gpm, T500 ${t500.toFixed(1)}°C) con bassa probabilità di pioggia (${precipProb}%): stabilità prevalente e assenza di fenomeni organizzati.`;
-    } else if (isNorthEastSector) {
+      diagnostic = `Saccatura atlantica in transito con caduta barica (${mslp.toFixed(1)} hPa) e flusso umido instabile da ${windDir.toFixed(0)}° (S/SW/W).`;
+    } else if (isNorthEastSector && t850 <= 7.0 && (precipProb >= 35 || rain24h >= 1.0)) {
       patternId = 'SACCATURA_BALCANICA';
       confidenceScore = 88;
-      diagnostic = `Regime barico alto con influsso da Est-NordEst (${windDir.toFixed(0)}° Grecale/Tramontana) e T850 ${t850.toFixed(1)}°C.`;
-    } else if (z500 >= 5780 && (t850 >= 14.0 || isSouthWestSector)) {
-      patternId = 'ANTICICLONE_AFRICANO';
-      confidenceScore = 86;
-      diagnostic = `Regime anticiclonico prevalente a matrice subtropicale (MSLP ${mslp.toFixed(1)} hPa, Z500 ${z500} gpm, T850 ${t850.toFixed(1)}°C).`;
-    } else if (z500 >= 5720 && !hasMoistureOrRain && rain24h === 0) {
-      patternId = 'ANTICICLONE_AZZORRE';
-      confidenceScore = 85;
-      diagnostic = `Regime anticiclonico temperato di matrice oceanica (${mslp.toFixed(1)} hPa, Z500 ${z500} gpm, ventilazione da ${windDir.toFixed(0)}°).`;
+      diagnostic = `Circolazione ciclonica da Nord-Est (MSLP ${mslp.toFixed(1)} hPa, Z500 ${z500} gpm) con afflusso freddo da ${windDir.toFixed(0)}° a ${windSpeed.toFixed(0)} km/h.`;
     } else {
-      patternId = 'PALUDE_BARICA';
-      confidenceScore = 84;
-      diagnostic = `Campo barico livellato (${mslp.toFixed(1)} hPa, Z500 ${z500} gpm) con variabilità locale e nuvolosità al ${cloudCover}%.`;
-    }
-  } else if (mslp <= 1011.0) {
-    if (isNorthEastSector) {
-      patternId = 'SACCATURA_BALCANICA';
+      patternId = 'CICLONE_MEDITERRANEO';
       confidenceScore = 86;
-      diagnostic = `Assetto barico ciclonico con curvatura da nord-est (${windDir.toFixed(0)}°).`;
-    } else {
-      patternId = 'SACCATURA_ATLANTICA';
-      confidenceScore = 84;
-      diagnostic = `Assetto barico ciclonico con curvatura da ovest/sud-ovest (${windDir.toFixed(0)}°).`;
+      diagnostic = `Circolazione depressionaria mediterranea con gradiente ciclonico al suolo (${mslp.toFixed(1)} hPa) e variabilità instabile.`;
     }
   } else {
-    if (isNorthEastSector && (t850 <= 12.5 || deltaT850 <= -0.5)) {
-      patternId = 'SACCATURA_BALCANICA';
-      confidenceScore = 85;
-      diagnostic = `Flusso fresco nord-orientale (${windDir.toFixed(0)}°) in regime barico intermedio (${mslp.toFixed(1)} hPa).`;
-    } else if (z500 >= 5780 && t850 >= 14.0) {
-      patternId = 'ANTICICLONE_AFRICANO';
-      confidenceScore = 82;
-      diagnostic = `Margine anticiclonico caldo con Z500 elevato (${z500} gpm).`;
+    // REGIME INTERMEDIO / LIVELLATO (1012.1 - 1015.4 hPa)
+    if (rain24h >= 2.5 || (precipProb >= 50 && windSpeed >= 18)) {
+      patternId = 'SACCATURA_ATLANTICA';
+      confidenceScore = 87;
+      diagnostic = `Cavo d'onda in transito con ondulazione depressionaria (MSLP ${mslp.toFixed(1)} hPa) e precipitazioni attese.`;
+    } else if (z500 >= 5740 && precipProb < 25 && rain24h < 0.5) {
+      patternId = 'BLANDO_PROMONTORIO';
+      confidenceScore = 89;
+      diagnostic = `Pressione intermedia livellata (${mslp.toFixed(1)} hPa, Z500 ${z500} gpm) in contesto stabile senza fenomeni organizzati.`;
     } else {
       patternId = 'PALUDE_BARICA';
-      confidenceScore = 82;
-      diagnostic = `Campo barico neutro intermedio (${mslp.toFixed(1)} hPa, Z500 ${z500} gpm, vento ${windSpeed.toFixed(0)} km/h).`;
+      confidenceScore = 85;
+      diagnostic = `Campo barico livellato al suolo (${mslp.toFixed(1)} hPa, Z500 ${z500} gpm) con deboli brezze orografiche (${windSpeed.toFixed(0)} km/h) e variabilità locale.`;
     }
   }
 
@@ -632,7 +581,7 @@ export function getSinotticaState(input: SinotticaInput): UnifiedSinotticaState 
       break;
     case 'SACCATURA_BALCANICA':
       baricPatternType = 'SACCATURA_CICLONICA';
-      scenarioId = 'balkan_trough_cold_ne';
+      scenarioId = precipProb >= 40 ? 'mediterranean_low_rain' : 'subtropical_heatwave';
       break;
     case 'BLANDO_PROMONTORIO':
       baricPatternType = 'BLANDO_PROMONTORIO';
@@ -657,7 +606,7 @@ export function getSinotticaState(input: SinotticaInput): UnifiedSinotticaState 
   if (patternId === 'FLUSSO_UMIDO_OCCIDENTALE') {
     baricDesc = `Flusso umido atlantico / richiamo da Ponente-Libeccio in quota con pressione al suolo livellata (~${Math.round(mslp)} hPa) e azione di sbarramento orografico (stau) sul versante tirrenico e sui contrafforti occidentali della Presila.`;
   } else if (patternId === 'BLANDO_PROMONTORIO') {
-    baricDesc = `Campo Barico Livellato / Blando Promontorio con Aria Fresca in Quota (MSLP ${mslp.toFixed(1)} hPa, Geopotenziale Z500 a ${z500} gpm): pressione medio-alta e livellata al suolo senza minimi depressionari né saccature attive su Calabria e Presila; stabilità atmosferica prevalente con nuvolosità irregolare o velature innocue e assenza di fenomeni organizzati.`;
+    baricDesc = `Campo Barico Livellato / Blando Promontorio (MSLP ${mslp.toFixed(1)} hPa, Geopotenziale Z500 a ${z500} gpm): pressione medio-alta e livellata al suolo senza minimi depressionari attivi su Calabria e Presila; stabilità atmosferica prevalente con nuvolosità irregolare o velature innocue e assenza di fenomeni organizzati.`;
   } else if (patternId === 'ANTICICLONE_AFRICANO') {
     baricDesc = `Promontorio Subtropicale Africano ben strutturato (MSLP ${mslp.toFixed(1)} hPa, Z500 ${z500} gpm): solida stabilità barica e subsidenza atmosferica su Calabria e Presila con cieli sereni o poco nuvolosi e assenza di precipitazioni.`;
   } else if (patternId === 'ANTICICLONE_AZZORRE') {
@@ -667,7 +616,7 @@ export function getSinotticaState(input: SinotticaInput): UnifiedSinotticaState 
   } else if (patternId === 'CICLONE_MEDITERRANEO') {
     baricDesc = `Depressione Ciclonica Mediterranea profonda (MSLP ${mslp.toFixed(1)} hPa, Z500 ${z500} gpm): isobare serrate e marcato gradiente barico con forte convergenza e precipitazioni diffuse sulla Calabria.`;
   } else if (patternId === 'SACCATURA_BALCANICA') {
-    baricDesc = `Saccatura Balcanica / Rientro Freddo da Est (MSLP ${mslp.toFixed(1)} hPa, Z500 ${z500} gpm): ventilazione da ${windDirName} (${windSpeed} km/h) con aria più fredda sui versanti orientali della Sila.`;
+    baricDesc = `Circolazione Continentale da Nord-Est / Flusso Orientale (MSLP ${mslp.toFixed(1)} hPa, Z500 ${z500} gpm): ventilazione da ${windDirName} (${windSpeed} km/h) con aria tersa e stabilità sui versanti della Sila.`;
   } else if (patternId === 'SACCATURA_ATLANTICA') {
     baricDesc = `Saccatura Atlantica / Cavo d'Onda Occidentale (MSLP ${mslp.toFixed(1)} hPa, Z500 ${z500} gpm): ondulazione baroclina in transito con richiamo umido sud-occidentale e nubi compatte.`;
   } else {

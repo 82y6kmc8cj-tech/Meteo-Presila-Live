@@ -141,18 +141,18 @@ export function evaluateSynopticConsistency(
     whatMapsConclusion = `Campo Barico Livellato / Blando Promontorio con Aria Fresca in Quota: stabilità atmosferica prevalente, nuvolosità irregolare o velature innocue, mantenimento di condizioni stabili e asciutte sulla Presila.`;
   } else if (dominantPattern === 'CICLONE_MEDITERRANEO' || (dominantPattern as string) === 'DEPRESSIONE_MEDITERRANEA_PIOGGE') {
     whatMapsZ500 = `Profondo cavo d'onda depressionario e cut-off ciclonico sul bacino centrale del Mediterraneo (Z500 = ${z500Gpm} gpm, ${z500AnomalyGpm} gpm vs climatologia WMO).`;
-    whatMapsT850 = `Massa d'aria marittima umida e temperata a 850 hPa (+${t850C}°C, anomalia ${t850AnomalyC}°C): l'afflusso balcanico asciutto e freddo è definitivamente concluso e archiviato.`;
+    whatMapsT850 = `Massa d'aria marittima umida e temperata a 850 hPa (+${t850C}°C, anomalia ${t850AnomalyC}°C) associata a circolazione ciclonica attiva.`;
     whatMapsSlp = `Minimo barico al suolo a soli ${slpHpa} hPa posizionato sul Tirreno meridionale/Stretto, con forte richiamo ciclonico ed isobare serrate.`;
     whatMapsWind = `Ventilazione sostenuta dai quadranti sud-occidentali/occidentali (${wind850DirName} a ${wind850SpeedKmh} km/h) con convergenza ciclonica.`;
     whatMapsPrecip = `Precipitazioni estese e diffuse su tutta la Presila e rilievi silani (${rain24hMm.toFixed(1)} mm nelle 24h), generate da sollevamento orografico forzato e fronti ciclonici mediterranei.`;
-    whatMapsConclusion = `Configurazione ciclonica mediterranea pienamente attiva: bassa pressione con piogge battenti dal Mediterraneo su Celico e Casole Bruzio. Superata ed archiviata l'irruzione fredda balcanica dei giorni scorsi.`;
+    whatMapsConclusion = `Configurazione ciclonica mediterranea pienamente attiva: bassa pressione con piogge battenti dal Mediterraneo su Celico e Casole Bruzio.`;
   } else if (dominantPattern === 'SACCATURA_BALCANICA' || (dominantPattern as string) === 'SACCATURA_BALCANICA_FREDDA') {
-    whatMapsZ500 = `Saccatura baroclina presente sull'Europa centro-orientale e Balcani con asse orientato verso lo Ionio (Z500 = ${z500Gpm} gpm, ${z500AnomalyGpm} gpm vs climatologia).`;
-    whatMapsT850 = `Aria marcatamente fresca/fredda continentale interessa la Calabria e il Mediterraneo centrale, con T850 a soli ${t850C > 0 ? `+${t850C}` : t850C}°C (${t850AnomalyC}°C sotto la media 1991-2020).`;
-    whatMapsSlp = `Forte gradiente barico orizzontale tra l'anticiclone continentale sull'Europa centrale (${slpHpa > 1020 ? '1025' : '1022'} hPa) e la depressione sullo Ionio meridionale/Egeo (${slpHpa < 1014 ? '1011' : '1014'} hPa).`;
-    whatMapsWind = `Flusso teso e persistente da Nord/Nord-Est (${wind850DirName} a ${wind850SpeedKmh} km/h) convoglia la massa d'aria continentale direttamente verso la costa ionica e la Presila.`;
-    whatMapsPrecip = `Precipitazioni orografiche da Stau concentrate sui rilievi orientali della Sila e Presila (${rain24hMm} mm), con piogge scarse o assenti sul versante tirrenico in ombra pluviometrica.`;
-    whatMapsConclusion = `Configurazione coerente con un netto afflusso di aria fresca da Nord/Nord-Est di matrice balcanica: marcato calo termico, venti sostenuti di Grecale e rovesci orografici sul versante ionico e presilano.`;
+    whatMapsZ500 = `Flusso fresco nord-orientale in quota con geopotenziale a 500 hPa a ${z500Gpm} gpm.`;
+    whatMapsT850 = `Aria fresca continentale interessa la Calabria, con T850 a ${t850C > 0 ? `+${t850C}` : t850C}°C.`;
+    whatMapsSlp = `Pressione al suolo a ${slpHpa} hPa con ventilazione dai quadranti orientali.`;
+    whatMapsWind = `Flusso da Nord/Nord-Est (${wind850DirName} a ${wind850SpeedKmh} km/h) convoglia aria tersa verso la Presila.`;
+    whatMapsPrecip = `Precipitazioni orografiche limitate (${rain24hMm.toFixed(1)} mm nelle 24h) con tempo prevalentemente asciutto a Celico e Casole Bruzio.`;
+    whatMapsConclusion = `Circolazione da Nord-Est con brezze da crinale e aria tersa sulla Presila Cosentina.`;
   } else if (dominantPattern === 'SACCATURA_ATLANTICA') {
     whatMapsZ500 = `Cavo d'onda atlantico baroclino in transito sul Mediterraneo centro-occidentale con asse di saccatura e cut-off depressionario (Z500 = ${z500Gpm} gpm).`;
     whatMapsT850 = `Aria polare marittima (mP) in ingresso a ${t850C}°C che contrasta con l'aria più mite preesistente, innescando forte instabilità termodinamica.`;

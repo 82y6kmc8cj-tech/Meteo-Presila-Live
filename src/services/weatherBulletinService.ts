@@ -350,10 +350,16 @@ function generateForecastDaysAndTomorrow(
         phenomenon: describePhenomenon(cWmo, finalCRainMm, cTMin, cTMax, cGust)
       },
       synopticTrend: fIdx === 0
-        ? 'Giornata caratterizzata da condizioni stabili con locali addensamenti pomeridiani orografici.'
+        ? (ceRainMm >= 0.5
+            ? `Giornata con precipitazioni previste (${ceRainMm.toFixed(1)} mm, probabilità ${ceRainProb}%), ventilazione da ${celicoWindCompass} (${Math.round(ceWind)} km/h) e temperature tra ${ceTMin.toFixed(1)}°C e ${ceTMax.toFixed(1)}°C.`
+            : `Tempo ${ceWmo <= 1 ? 'stabile e soleggiato' : 'variabile'} con assenza di piogge significative (${ceRainMm.toFixed(1)} mm, probabilità ${ceRainProb}%), ventilazione moderata da ${celicoWindCompass} ed escursione termica tra ${ceTMin.toFixed(1)}°C e ${ceTMax.toFixed(1)}°C.`)
         : (fIdx === 1
-          ? 'Assetto a mesoscala con ventilazione notturna da Est a Celico ed escursione termica per inversione notturna a Casole Bruzio.'
-          : 'Tempo soleggiato e mite nelle ore centrali; escursione termica accentuata nelle conche.')
+          ? (finalCRainMm >= 0.5
+              ? `Tendenza a precipitazioni sparse (${finalCRainMm.toFixed(1)} mm, probabilità ${finalCRainProb}%) con ventilazione e nubi a ridosso dei rilievi.`
+              : `Regime barico ${ceRainProb < 25 ? 'stabile e asciutto' : 'variabile'} con cielo ${ceCond.text.toLowerCase()} a Celico e ${cCond.text.toLowerCase()} a Casole, ventilazione da ${celicoWindCompass} e minime attorno a ${Math.min(ceTMin, cTMin).toFixed(1)}°C.`)
+          : (finalCRainMm >= 0.5
+              ? `Instabilità con possibili rovesci (${finalCRainMm.toFixed(1)} mm, probabilità ${finalCRainProb}%).`
+              : `Tempo ${cWmo <= 1 ? 'sereno o poco nuvoloso' : 'variabile'} con temperature stazionarie e brezze locali regolari.`))
     });
   }
 
@@ -366,11 +372,17 @@ function generateForecastDaysAndTomorrow(
     year: 'numeric'
   });
 
+  const isTomorrowRainy = tomorrow.celico.rainMm >= 0.5 || tomorrow.casole.rainMm >= 0.5;
+  const rainSnippet = isTomorrowRainy
+    ? `Precipitazioni previste nelle 24 ore: attesi circa ${Math.max(tomorrow.celico.rainMm, tomorrow.casole.rainMm).toFixed(1)} mm con probabilità massima al ${Math.max(tomorrow.celico.rainProb, tomorrow.casole.rainProb)}%.`
+    : `Precipitazioni assenti o trascurabili (probabilità ${Math.max(tomorrow.celico.rainProb, tomorrow.casole.rainProb)}%), con tempo asciutto su tutta la fascia presilana.`;
+
+  const dynamicSynopticNarrative = `Per la giornata di domani ${targetDateFormatted.toLowerCase()}, la fascia presilana vedrà condizioni di cielo ${tomorrow.celico.skyCondition.toLowerCase()} a Celico (820m) e ${tomorrow.casole.skyCondition.toLowerCase()} a Casole Bruzio (671m). ${rainSnippet} Ventilazione sui rilievi di Celico da ${tomorrow.celico.windDirCompass} (media ${tomorrow.celico.windSpeed} km/h, raffiche fino a ${tomorrow.celico.windGust} km/h), mentre a Casole Bruzio la ventilazione sarà più debole (${tomorrow.casole.windSpeed} km/h). Temperature stimate: minime tra ${Math.min(tomorrow.celico.tempMin, tomorrow.casole.tempMin).toFixed(1)}°C e ${Math.max(tomorrow.celico.tempMin, tomorrow.casole.tempMin).toFixed(1)}°C, massime tra ${Math.min(tomorrow.celico.tempMax, tomorrow.casole.tempMax).toFixed(1)}°C e ${Math.max(tomorrow.celico.tempMax, tomorrow.casole.tempMax).toFixed(1)}°C.`;
+
   const tomorrowBulletin: TomorrowBulletinDetails = {
     targetDateFormatted: targetDateFormatted.charAt(0).toUpperCase() + targetDateFormatted.slice(1),
     targetDayName: tomorrow.dayName,
-    synopticNarrative:
-      `Per la giornata di domani la fascia presilana (Celico 820m & Casole Bruzio 671m) sarà interessata da circolazione ad alta risoluzione a mesoscala. Ventilazione notturna con componente orientale (brezza catabatica da Est) mantenuta a Celico, mentre nei fondovalle di Casole Bruzio la calma del vento favorisce l'eventuale accumulo radiativo. Nel pomeriggio modesti addensamenti orografici a ridosso del Cannavino.`,
+    synopticNarrative: dynamicSynopticNarrative,
     celico: {
       name: 'Celico',
       altitude: 820,

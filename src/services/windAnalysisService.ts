@@ -7,6 +7,7 @@
  */
 
 import { PwsObservationData, PwsHistoryPoint } from '../types';
+import { parseFlexibleTimestamp } from './pwsService';
 import {
   CELICO_SETTEMBRE_2026_DAILY,
   CASOLE_SETTEMBRE_2026_DAILY,
@@ -946,22 +947,14 @@ export function generate24hWindHistory(
   const now = Date.now();
 
   const parseHistoryTimestamp = (pt: PwsHistoryPoint): number => {
-    if (!pt.timeLocal) return NaN;
-    // Gestisce sia "2026-12-16 21:04:00" che ISO "2026-12-16T21:04:00"
-    const normalized = pt.timeLocal.trim().replace(' ', 'T');
-    const parsed = new Date(normalized).getTime();
-    if (!isNaN(parsed)) return parsed;
-
-    // Fallback se timeLocal contiene solo "HH:mm"
-    const timeMatch = pt.timeLocal.match(/^(\d{1,2}):(\d{2})/);
-    if (timeMatch) {
-      const d = new Date(now);
-      d.setHours(Number(timeMatch[1]), Number(timeMatch[2]), 0, 0);
-      if (d.getTime() > now + 1800000) {
-        d.setDate(d.getDate() - 1);
-      }
-      return d.getTime();
-    }
+    if (!pt) return NaN;
+    const raw = pt.timeLocal || pt.shortTime;
+    if (!raw) return NaN;
+    try {
+      const d = parseFlexibleTimestamp(raw);
+      const timeMs = d.getTime();
+      if (!isNaN(timeMs)) return timeMs;
+    } catch {}
     return NaN;
   };
 
@@ -1129,11 +1122,9 @@ export function getStationSolarDayPeak(
 
   // 2. Filtra rigorosamente i campioni registrati dalla mezzanotte odierna (>= 00:00)
   const todayHistory = (historyPoints || []).filter(pt => {
-    if (!pt.timeLocal) return false;
-    if (pt.timeLocal.startsWith(todayDateStr)) return true;
-    if (pt.shortTime && pt.shortTime.startsWith(todayShortPrefix)) return true;
+    if (!pt.timeLocal && !pt.shortTime) return false;
     try {
-      const d = new Date(pt.timeLocal.replace(' ', 'T'));
+      const d = parseFlexibleTimestamp(pt.timeLocal || pt.shortTime);
       if (!isNaN(d.getTime())) {
         const ptRome = new Intl.DateTimeFormat('en-CA', {
           timeZone: 'Europe/Rome',
@@ -1141,9 +1132,11 @@ export function getStationSolarDayPeak(
           month: '2-digit',
           day: '2-digit'
         }).format(d);
-        return ptRome === todayDateStr;
+        if (ptRome === todayDateStr) return true;
       }
     } catch {}
+    if (pt.timeLocal && pt.timeLocal.startsWith(todayDateStr)) return true;
+    if (pt.shortTime && pt.shortTime.startsWith(todayShortPrefix)) return true;
     return false;
   });
 

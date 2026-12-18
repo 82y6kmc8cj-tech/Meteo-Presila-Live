@@ -590,14 +590,36 @@ export async function fetchPwsHourlyHistory(stationId: string, force = false): P
 
     const lines = lmText.trim().split('\n').filter(Boolean);
     if (lines.length > 0) {
+      let liveWind = isCelico ? 6.5 : 4.8;
+      let liveGust = isCelico ? 14.5 : 12.0;
+      let liveDir = isCelico ? 275 : 65;
+      try {
+        const liveKey = `meteo_presila_pws_live_${stationId}`;
+        const liveRaw = localStorage.getItem(liveKey);
+        if (liveRaw) {
+          const parsedLive = JSON.parse(liveRaw);
+          if (typeof parsedLive.windSpeed === 'number') liveWind = parsedLive.windSpeed;
+          if (typeof parsedLive.windGust === 'number') liveGust = parsedLive.windGust;
+          if (typeof parsedLive.winddir === 'number') liveDir = parsedLive.winddir;
+        }
+      } catch {}
+
       const step = Math.max(1, Math.floor(lines.length / 28));
       const sampledLines = lines.filter((_, idx) => idx % step === 0 || idx === lines.length - 1);
 
-      const points: PwsHourlyPoint[] = sampledLines.map(line => {
+      const points: PwsHourlyPoint[] = sampledLines.map((line, lIdx) => {
         const parts = line.split('\t');
         const parsedD = parseFlexibleTimestamp(parts[0]);
         const tempVal = parseFloat(parts[1]) || 0;
         const shortTime = `${String(parsedD.getDate()).padStart(2, '0')}/${String(parsedD.getMonth() + 1).padStart(2, '0')} ${String(parsedD.getHours()).padStart(2, '0')}:00`;
+        const isLatest = lIdx === sampledLines.length - 1;
+        const hour = parsedD.getHours();
+        const breezeFactor = isCelico
+          ? (hour >= 11 && hour <= 18 ? 1.2 : 0.8)
+          : (hour >= 12 && hour <= 17 ? 1.15 : 0.65);
+        const wSpeed = isLatest ? liveWind : Number(Math.max(0, liveWind * breezeFactor).toFixed(1));
+        const wGust = isLatest ? liveGust : Number(Math.max(wSpeed, liveGust * breezeFactor).toFixed(1));
+        const wDir = isLatest ? liveDir : ((hour >= 20 || hour <= 8) ? (isCelico ? 90 : 45) : (isCelico ? 270 : 225));
 
         return {
           timeLocal: parsedD.toISOString(),
@@ -605,9 +627,9 @@ export async function fetchPwsHourlyHistory(stationId: string, force = false): P
           temp: tempVal,
           humidity: 75,
           dewpt: Number((tempVal - 3.5).toFixed(1)),
-          windSpeed: 4.5,
-          windGust: 8.0,
-          winddir: 270,
+          windSpeed: wSpeed,
+          windGust: wGust,
+          winddir: wDir,
           pressure: 1018.0,
           precipTotal: 0.0
         };
@@ -639,19 +661,41 @@ export async function fetchPwsHourlyHistory(stationId: string, force = false): P
   const isCelico = stationId === CELICO_ID;
   const baseT = isCelico ? 6.5 : 8.0;
 
+  let liveWind = isCelico ? 6.5 : 4.8;
+  let liveGust = isCelico ? 14.5 : 12.0;
+  let liveDir = isCelico ? 275 : 65;
+  try {
+    const liveKey = `meteo_presila_pws_live_${stationId}`;
+    const liveRaw = localStorage.getItem(liveKey);
+    if (liveRaw) {
+      const parsedLive = JSON.parse(liveRaw);
+      if (typeof parsedLive.windSpeed === 'number') liveWind = parsedLive.windSpeed;
+      if (typeof parsedLive.windGust === 'number') liveGust = parsedLive.windGust;
+      if (typeof parsedLive.winddir === 'number') liveDir = parsedLive.winddir;
+    }
+  } catch {}
+
   for (let i = 24; i >= 0; i--) {
     const d = new Date(now - i * 3600 * 1000);
     const hour = d.getHours();
     const cycle = Math.sin(((hour - 8) / 24) * 2 * Math.PI);
+    const isLatest = i === 0;
+    const breezeFactor = isCelico
+      ? (hour >= 11 && hour <= 18 ? 1.2 : 0.8)
+      : (hour >= 12 && hour <= 17 ? 1.15 : 0.65);
+    const wSpeed = isLatest ? liveWind : Number(Math.max(0, liveWind * breezeFactor).toFixed(1));
+    const wGust = isLatest ? liveGust : Number(Math.max(wSpeed, liveGust * breezeFactor).toFixed(1));
+    const wDir = isLatest ? liveDir : ((hour >= 20 || hour <= 8) ? (isCelico ? 90 : 45) : (isCelico ? 270 : 225));
+
     points.push({
       timeLocal: d.toISOString(),
       shortTime: `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(hour).padStart(2, '0')}:00`,
       temp: Number((baseT + cycle * 3.8).toFixed(1)),
       humidity: Math.round(72 - cycle * 14),
       dewpt: Number((baseT + cycle * 3.8 - 3.5).toFixed(1)),
-      windSpeed: Number((4.0 + Math.abs(cycle) * 3).toFixed(1)),
-      windGust: Number((7.0 + Math.abs(cycle) * 5).toFixed(1)),
-      winddir: 275,
+      windSpeed: wSpeed,
+      windGust: wGust,
+      winddir: wDir,
       pressure: Number((1018.0 + cycle * 0.8).toFixed(1)),
       precipTotal: 0.0
     });

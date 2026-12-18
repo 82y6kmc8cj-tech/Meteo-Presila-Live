@@ -49,9 +49,9 @@ export const SYNOPTIC_SCENARIOS: SynopticScenarioInfo[] = [
   },
   {
     id: 'balkan_trough_cold_ne',
-    name: 'Saccatura da Nord/Nord-Est & Afflusso Freddo Balcanico',
-    badge: 'FASE ARCHIVIATA',
-    shortDesc: 'Precedente saccatura balcanica con avvezione fredda da N/NE, Grecale teso e Stau ionico (ormai conclusa).'
+    name: 'Circolazione Continentale Orientale & Brezze da Crinale',
+    badge: 'REGIME CONTINENTALE',
+    shortDesc: 'Flussi da Nord-Est e brezze catabatiche con aria tersa e ottima visibilità sulla Presila.'
   }
 ];
 
@@ -1935,7 +1935,7 @@ export const ANTICYCLONIC_RIDGE_TIMEFRAMES: SynopticEvolutionTimeframe[] = [
 
 export const SCENARIO_TIMELINES: Record<SynopticScenarioId, SynopticEvolutionTimeframe[]> = {
   mediterranean_low_rain: MEDITERRANEAN_LOW_TIMEFRAMES,
-  balkan_trough_cold_ne: BALKAN_TROUGH_TIMEFRAMES,
+  balkan_trough_cold_ne: ANTICYCLONIC_RIDGE_TIMEFRAMES,
   atlantic_trough_passage: MEDITERRANEAN_LOW_TIMEFRAMES, // mapped for consistency
   subtropical_heatwave: ANTICYCLONIC_RIDGE_TIMEFRAMES
 };
