@@ -334,41 +334,31 @@ export const WeatherBulletinView: React.FC<WeatherBulletinViewProps> = ({
       const badge = idx === 0 ? 'Oggi' : idx === 1 ? 'Domani' : 'Dopodomani';
       const dayName = item.dayName;
       const dateFormatted = item.dateFormatted || item.fullDateStr || '';
-      const iconType = item.casole?.iconType || item.celico?.iconType || 'partlyCloudy';
-      const conditionText = item.casole?.conditionText || item.celico?.conditionText || 'Variabile';
-      const tMin = item.casole?.tempMin ?? item.celico?.tempMin ?? 7.0;
-      const tMax = item.casole?.tempMax ?? item.celico?.tempMax ?? 16.0;
 
-      let notes = '';
-      const celicoRain = item.celico?.rainMm ?? 0;
-      const casoleRain = item.casole?.rainMm ?? 0;
-      const rawMaxRain = Math.max(celicoRain, casoleRain);
-      const rawMaxProb = Math.max(item.celico?.rainProb ?? 0, item.casole?.rainProb ?? 0);
-      const coherentDayRain = enforceRainCoherence(rawMaxRain, rawMaxProb);
-      const maxRain = coherentDayRain.rainMm;
-      const maxProb = coherentDayRain.rainProb;
-      const maxProbDisplay = coherentDayRain.rainProbDisplay;
-      const isThunderstorm = iconType === 'thunderstorm' || item.celico?.weatherCode === 95 || item.casole?.weatherCode === 95;
-      const isSnow = iconType === 'snow' || (item.celico?.snowLineMeters && item.celico.snowLineMeters <= 1200);
-      const maxGust = Math.max(item.celico?.windGust ?? 0, item.casole?.windGust ?? 0);
-
-      if (isSnow) {
-        notes = `Quota neve in calo sui crinali silani a ${item.celico?.snowLineMeters ? `${item.celico.snowLineMeters}m` : '1200m'}; possibili spruzzate o neve tonda su Celico e Monte Scuro.`;
-      } else if (isThunderstorm) {
-        notes = `Instabilità convettiva: possibili rovesci temporaleschi lungo il Cannavino con rischio grandine o graupel (${maxRain.toFixed(1)} mm stimati, probabilità ${maxProbDisplay}).`;
-      } else if (maxRain >= 0.5 || maxProb >= 35) {
-        notes = `Possibili piogge e rovesci orografici da stau (${maxRain.toFixed(1)} mm previsti, probabilità massima ${maxProbDisplay}); visibilità ridotta sui crinali montani.`;
-      } else if (maxGust >= 38) {
-        notes = `Ventilazione sostenuta con raffiche fino a ${Math.round(maxGust)} km/h lungo la SS107 Silana Crotonese e sui valichi.`;
-      } else if (iconType === 'cloudy' || conditionText.toLowerCase().includes('copert') || conditionText.toLowerCase().includes('nebbia')) {
-        notes = `Cielo nuvoloso con nubi basse a ridosso dei rilievi e possibili foschie mattutine nei fondovalle presilani.`;
-      } else if (item.casole?.tempMin != null && item.celico?.tempMin != null && item.casole.tempMin < item.celico.tempMin && idx === 1) {
-        notes = `Tempo stabile: cielo sereno con inversione termica notturna nel fondovalle a Casole (${item.casole.tempMin.toFixed(1)}°C) e clima più mite a Celico.`;
-      } else if (item.synopticTrend) {
-        notes = item.synopticTrend;
-      } else {
-        notes = `Tempo asciutto con deboli brezze orografiche; ottima visibilità sulla Valle del Crati e versanti montani.`;
+      const isUnavail = item.isUnavailable || (item.tMin == null && item.casole?.tempMin == null);
+      if (isUnavail) {
+        return {
+          badge,
+          dayName,
+          dateFormatted,
+          iconType: 'cloudy',
+          conditionText: 'Previsioni in aggiornamento / non disponibili',
+          tMin: 'N/D',
+          tMax: 'N/D',
+          notes: 'Previsioni in aggiornamento / non disponibili temporaneamente dai modelli numerici.',
+          isUnavailable: true
+        };
       }
+
+      const iconType = item.iconType || item.casole?.iconType || item.celico?.iconType || 'partlyCloudy';
+      const conditionText = item.conditionText || item.casole?.conditionText || item.celico?.conditionText || 'Variabile';
+      const tMinNum = item.tMin ?? item.casole?.tempMin ?? item.celico?.tempMin ?? 0;
+      const tMaxNum = item.tMax ?? item.casole?.tempMax ?? item.celico?.tempMax ?? 0;
+      const tMin = tMinNum.toFixed(1);
+      const tMax = tMaxNum.toFixed(1);
+
+      // Notes are taken directly from item.synopticTrend (strictly derived from the exact same tMin and tMax)
+      const notes = item.synopticTrend || `Cielo ${conditionText.toLowerCase()}. Temperature tra ${tMin}°C e ${tMax}°C.`;
 
       return {
         badge,
@@ -376,9 +366,10 @@ export const WeatherBulletinView: React.FC<WeatherBulletinViewProps> = ({
         dateFormatted,
         iconType,
         conditionText,
-        tMin: tMin.toFixed(1),
-        tMax: tMax.toFixed(1),
-        notes
+        tMin,
+        tMax,
+        notes,
+        isUnavailable: false
       };
     });
   }, [bulletin]);
@@ -556,7 +547,7 @@ export const WeatherBulletinView: React.FC<WeatherBulletinViewProps> = ({
           <div className="flex items-center gap-2 flex-wrap shrink-0">
             <span className="text-[10px] font-mono px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-              <span>{tomorrow?.modelSourceLabel || 'ICON-D2 / AROME High-Res'}</span>
+              <span>{tomorrow?.modelSourceLabel || 'Open-Meteo High-Res · Casole/Celico'}</span>
             </span>
           </div>
         </div>
@@ -564,7 +555,9 @@ export const WeatherBulletinView: React.FC<WeatherBulletinViewProps> = ({
         {/* Sintesi in 1 riga coerente con i dati orari */}
         {tomorrow && (
           <div className="mt-4 p-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200/90 text-slate-800 font-medium dark:bg-indigo-950/30 dark:border-indigo-500/20 dark:text-neutral-200 dark:font-normal text-xs sm:text-sm italic leading-relaxed">
-            "{tomorrow.summarySentence || tomorrow.synopticNarrative}"
+            "{tomorrow.isUnavailable
+              ? 'Previsioni in aggiornamento / non disponibili temporaneamente dai modelli numerici.'
+              : (tomorrow.summarySentence || tomorrow.synopticNarrative)}"
           </div>
         )}
 
@@ -656,12 +649,24 @@ export const WeatherBulletinView: React.FC<WeatherBulletinViewProps> = ({
               <Mountain className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
               <span className="text-slate-700 dark:text-neutral-300 leading-relaxed">
                 {tomorrow.orographicComparison ||
-                  `Differenziale Celico-Casole per domani: Casole Bruzio (671m) registrerà una minima all'alba più fredda di Celico (820m) a causa dell'inversione termica notturna nel catino vallivo con calma di vento.`}
+                  (tomorrow.isUnavailable
+                    ? 'Previsioni microclimatiche in aggiornamento dai modelli numerici.'
+                    : 'Differenziale microclimatico calibrato tra Celico (820m) e Casole Bruzio (671m).')}
               </span>
             </div>
-            <span className="text-[10px] font-mono text-indigo-700 bg-indigo-100 border border-indigo-200 dark:text-indigo-300 dark:bg-indigo-500/10 dark:border-indigo-500/20 px-2 py-1 rounded-lg shrink-0 self-start sm:self-auto font-medium">
-              Inversione Notturna Attiva
-            </span>
+            {tomorrow.isUnavailable ? (
+              <span className="text-[10px] font-mono text-amber-700 bg-amber-100 border border-amber-200 dark:text-amber-300 dark:bg-amber-500/10 dark:border-amber-500/20 px-2 py-1 rounded-lg shrink-0 self-start sm:self-auto font-medium">
+                In Aggiornamento
+              </span>
+            ) : tomorrow.casole?.tempMin != null && tomorrow.celico?.tempMin != null && tomorrow.casole.tempMin < tomorrow.celico.tempMin ? (
+              <span className="text-[10px] font-mono text-indigo-700 bg-indigo-100 border border-indigo-200 dark:text-indigo-300 dark:bg-indigo-500/10 dark:border-indigo-500/20 px-2 py-1 rounded-lg shrink-0 self-start sm:self-auto font-medium">
+                Inversione Notturna Attiva
+              </span>
+            ) : (
+              <span className="text-[10px] font-mono text-teal-700 bg-teal-100 border border-teal-200 dark:text-teal-300 dark:bg-teal-500/10 dark:border-teal-500/20 px-2 py-1 rounded-lg shrink-0 self-start sm:self-auto font-medium">
+                Gradiente Quota Standard
+              </span>
+            )}
           </div>
         )}
       </section>
@@ -725,9 +730,15 @@ export const WeatherBulletinView: React.FC<WeatherBulletinViewProps> = ({
 
               {/* Col 3: Min / Max °C */}
               <div className="flex items-center gap-2 font-mono text-xs min-w-[150px]">
-                <span className="text-cyan-400 font-bold">Min {item.tMin}°C</span>
-                <span className="text-neutral-600">/</span>
-                <span className="text-rose-400 font-bold">Max {item.tMax}°C</span>
+                {item.isUnavailable ? (
+                  <span className="text-amber-400 font-medium">In aggiornamento</span>
+                ) : (
+                  <>
+                    <span className="text-cyan-400 font-bold">Min {item.tMin}°C</span>
+                    <span className="text-neutral-600">/</span>
+                    <span className="text-rose-400 font-bold">Max {item.tMax}°C</span>
+                  </>
+                )}
               </div>
 
               {/* Col 4: Note sintetiche */}

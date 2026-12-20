@@ -132,6 +132,7 @@ export interface TomorrowForecastResult {
   orographicComparison: string;
   lastUpdated: number;
   isFromCache: boolean;
+  isUnavailable?: boolean;
   modelUsed?: string;
   modelLabel?: string;
   modelResolution?: string;
@@ -207,7 +208,10 @@ export function computeSyntheticIconAndCondition(
     return { iconType: 'partlyCloudy', conditionText: 'Cielo parzialmente nuvoloso con ampie schiarite' };
   }
   // Sereno
-  return { iconType: 'clear', conditionText: 'Cielo sereno o poco nuvoloso' };
+  if (weatherCode === 0 || weatherCode === 1) {
+    return { iconType: 'clear', conditionText: weatherCode === 0 ? 'Cielo sereno' : 'Cielo prevalentemente sereno' };
+  }
+  return { iconType: 'partlyCloudy', conditionText: 'Variabile / In aggiornamento' };
 }
 
 /**
@@ -820,57 +824,58 @@ export async function fetchTomorrowForecast(force = false): Promise<TomorrowFore
       targetDateFormatted: targetDateFormatted.charAt(0).toUpperCase() + targetDateFormatted.slice(1),
       targetDayName: targetDayName.charAt(0).toUpperCase() + targetDayName.slice(1),
       coordinates: TOMORROW_PREDICTION_COORDS,
-      tempMin: 8.5,
-      tempMax: 16.8,
-      tempAvg: 12.6,
-      rainSumMm: 0.4,
-      rainProbMax: 20,
-      windSpeedMax: 14,
-      windGustMax: 22,
-      windDirDeg: 260,
-      windDirCompass: 'W',
-      windDirName: 'Ponente',
-      avgCloudCover: 40,
-      weatherCode: 2,
-      conditionText: 'Parzialmente nuvoloso con schiarite',
-      iconType: 'partlyCloudy',
+      isUnavailable: true,
+      tempMin: 0,
+      tempMax: 0,
+      tempAvg: 0,
+      rainSumMm: 0,
+      rainProbMax: 0,
+      windSpeedMax: 0,
+      windGustMax: 0,
+      windDirDeg: 0,
+      windDirCompass: '—',
+      windDirName: '—',
+      avgCloudCover: 0,
+      weatherCode: -1,
+      conditionText: 'Previsioni in aggiornamento / non disponibili',
+      iconType: 'cloudy',
       summarySentence:
-        'Domani cielo parzialmente nuvoloso con nubi sparse e ventilazione moderata da Ponente (W). Temperature comprese tra 8.5°C e 16.8°C.',
+        'Previsioni per domani in aggiornamento e sincronizzazione con i modelli numerici.',
       hourlyBreakdown: [],
       celico: {
         name: 'Celico',
         altitude: 820,
-        tempMin: 7.8,
-        tempMax: 15.6,
-        windSpeed: 16,
-        windGust: 26,
-        windSummary: 'Ponente (16 km/h, raffiche a 26 km/h)',
-        rainProb: 25,
-        rainMm: 0.6,
-        skyCondition: 'Parzialmente nuvoloso',
-        iconType: 'partlyCloudy',
+        tempMin: 0,
+        tempMax: 0,
+        windSpeed: 0,
+        windGust: 0,
+        windSummary: 'Previsioni in aggiornamento',
+        rainProb: 0,
+        rainMm: 0,
+        skyCondition: 'Previsioni in aggiornamento / non disponibili',
+        iconType: 'cloudy',
         frostRisk: false,
         snowLineMeters: null
       },
       casole: {
         name: 'Casole Bruzio',
         altitude: 671,
-        tempMin: 8.9,
-        tempMax: 17.2,
-        windSpeed: 12,
-        windGust: 19,
-        windSummary: 'Brezza da Ovest (12 km/h)',
-        rainProb: 15,
-        rainMm: 0.2,
-        skyCondition: 'Poco nuvoloso',
-        iconType: 'partlyCloudy',
+        tempMin: 0,
+        tempMax: 0,
+        windSpeed: 0,
+        windGust: 0,
+        windSummary: 'Previsioni in aggiornamento',
+        rainProb: 0,
+        rainMm: 0,
+        skyCondition: 'Previsioni in aggiornamento / non disponibili',
+        iconType: 'cloudy',
         frostRisk: false,
         snowLineMeters: null
       },
-      orographicComparison:
-        'Dislivello di 150m: Celico registra circa 1.6°C in meno rispetto a Casole Bruzio con maggiore ventilazione lungo la gola montuosa.',
+      orographicComparison: 'Previsioni orografiche in aggiornamento.',
       lastUpdated: Date.now(),
-      isFromCache: true
+      isFromCache: false,
+      modelSourceLabel: 'Open-Meteo High-Res · In aggiornamento'
     };
   }
 }

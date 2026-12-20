@@ -51,6 +51,7 @@ import {
   LineameteoDailyEntry,
   getObservedMonthToDateRecords
 } from '../../data/lineameteoDailyRecords';
+import { fetchLineameteoDailyArchive } from '../lineameteoService';
 
 type DataHubListener = (snapshot: DataHubSnapshot) => void;
 
@@ -311,35 +312,19 @@ class MeteorologicalDataHubService {
       const now = getRomeCurrentDate();
       const year = now.getFullYear();
       const month = now.getMonth() + 1;
-      const [resCelico, resCasole] = await Promise.allSettled([
-        fetch(`/api/lineameteo/daily?stationId=2610&year=${year}&month=${month}`),
-        fetch(`/api/lineameteo/daily?stationId=3124&year=${year}&month=${month}`)
+      const [celicoRecords, casoleRecords] = await Promise.all([
+        fetchLineameteoDailyArchive('2610', year, month),
+        fetchLineameteoDailyArchive('3124', year, month)
       ]);
 
-      if (resCelico.status === 'fulfilled' && resCelico.value.ok) {
-        const json = await resCelico.value.json();
-        if (Array.isArray(json.data) && json.data.length > 0) {
-          this.celicoDailyOfficial = json.data;
-        }
-        if (json.todayProvisional) {
-          this.celicoProvisionalToday = json.todayProvisional;
-        }
-      } else {
-        this.celicoDailyOfficial = getObservedMonthToDateRecords(year, month, '2610');
+      if (Array.isArray(celicoRecords) && celicoRecords.length > 0) {
+        this.celicoDailyOfficial = celicoRecords;
       }
-
-      if (resCasole.status === 'fulfilled' && resCasole.value.ok) {
-        const json = await resCasole.value.json();
-        if (Array.isArray(json.data) && json.data.length > 0) {
-          this.casoleDailyOfficial = json.data;
-        }
-        if (json.todayProvisional) {
-          this.casoleProvisionalToday = json.todayProvisional;
-        }
-      } else {
-        this.casoleDailyOfficial = getObservedMonthToDateRecords(year, month, 'ICASAL84');
+      if (Array.isArray(casoleRecords) && casoleRecords.length > 0) {
+        this.casoleDailyOfficial = casoleRecords;
       }
-    } catch {
+    } catch (err: any) {
+      console.warn('DataHub: Errore refresh LineaMeteo state:', err?.message || err);
       const now = getRomeCurrentDate();
       const year = now.getFullYear();
       const month = now.getMonth() + 1;

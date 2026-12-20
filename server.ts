@@ -1499,10 +1499,130 @@ async function startServer() {
   }
   const dailyArchiveCache: Record<string, DailyArchiveCacheEntry> = {};
 
+  async function fetchWuDailySummaryRecords(
+    wuStationId: 'ICELIC2' | 'ICASAL84',
+    displayStationId: '2610' | '3124',
+    stationName: string,
+    targetYear: number,
+    targetMonth: number,
+    todayStr: string,
+    maxConsolidatedDateAllowed: string
+  ): Promise<{ consolidated: any[]; todayEntry: any | null }> {
+    const consolidated: any[] = [];
+    let todayEntry: any | null = null;
+    try {
+      const apiKeys = await getAllWuApiKeys();
+      for (const apiKey of apiKeys) {
+        try {
+          const url = `https://api.weather.com/v2/pws/dailysummary/7day?stationId=${wuStationId}&format=json&units=m&numericPrecision=decimal&apiKey=${apiKey}`;
+          const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+          if (!res.ok) continue;
+          const json: any = await safeExtractJson(res);
+          const summaries = Array.isArray(json?.summaries) ? json.summaries : [];
+          if (summaries.length === 0) continue;
+
+          for (const s of summaries) {
+            const rawLocal: string = String(s?.obsTimeLocal || s?.obsTimeUtc || '');
+            const dateMatch = rawLocal.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (!dateMatch) continue;
+            const dStr = `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}`;
+            const sYear = parseInt(dateMatch[1], 10);
+            const sMonth = parseInt(dateMatch[2], 10);
+            const sDay = parseInt(dateMatch[3], 10);
+            const m = s?.metric || {};
+
+            const tMin = typeof m.tempLow === 'number' ? Number(m.tempLow.toFixed(1)) : null;
+            const tMax = typeof m.tempHigh === 'number' ? Number(m.tempHigh.toFixed(1)) : null;
+            const tAvg = typeof m.tempAvg === 'number' ? Number(m.tempAvg.toFixed(1)) : null;
+            const pMax = typeof m.pressureMax === 'number' ? m.pressureMax : null;
+            const pMin = typeof m.pressureMin === 'number' ? m.pressureMin : null;
+            const pressAvg = pMax !== null && pMin !== null
+              ? Number(((pMax + pMin) / 2).toFixed(1))
+              : (pMax !== null ? Number(pMax.toFixed(1)) : (pMin !== null ? Number(pMin.toFixed(1)) : 1018.0));
+            const rain = typeof m.precipTotal === 'number' ? Number(m.precipTotal.toFixed(1)) : 0.0;
+            const windSpeed = typeof m.windspeedAvg === 'number' ? Number(m.windspeedAvg.toFixed(1)) : 0.0;
+            const windGust = typeof m.windgustHigh === 'number' ? Number(m.windgustHigh.toFixed(1)) : 0.0;
+            const humidityAvg = typeof s.humidityAvg === 'number' ? Math.round(s.humidityAvg) : (rain > 0 ? 88 : 70);
+            const solarMax = typeof s.solarRadiationHigh === 'number' ? Math.round(s.solarRadiationHigh) : 0;
+            const uvMax = typeof s.uvHigh === 'number' ? Number(s.uvHigh.toFixed(1)) : 0;
+
+            if (dStr === todayStr && tMin !== null && tMax !== null) {
+              todayEntry = {
+                date: todayStr,
+                year: sYear,
+                month: sMonth,
+                day: sDay,
+                tempMin: tMin,
+                tempMax: tMax,
+                tempAvg: null,
+                tempAvgMethod: 'not_available',
+                tempAvgNote: 'Giornata odierna in corso non ancora archiviata e consolidata',
+                humidityAvg,
+                pressureAvg: pressAvg,
+                precipTotal: rain,
+                windSpeedAvg: windSpeed,
+                windGustMax: windGust,
+                solarMax,
+                uvMax,
+                source: `Archivio Stazione #${displayStationId} / ${wuStationId} (Provvisorio Odierno)`,
+                stationId: displayStationId,
+                stationName
+              };
+            } else if (sYear === targetYear && sMonth === targetMonth && dStr <= maxConsolidatedDateAllowed && tMin !== null && tMax !== null) {
+              consolidated.push({
+                date: dStr,
+                year: sYear,
+                month: sMonth,
+                day: sDay,
+                tempMin: tMin,
+                tempMax: tMax,
+                tempAvg: tAvg,
+                tempAvgMethod: 'lineameteo_official',
+                tempAvgSamples: 24,
+                tempAvgNote: `Tmedia reale consolidata stazione ${wuStationId} / #${displayStationId}`,
+                humidityAvg,
+                pressureAvg: pressAvg,
+                precipTotal: rain,
+                windSpeedAvg: windSpeed,
+                windGustMax: windGust,
+                solarMax,
+                uvMax,
+                source: `Archivio Stazione #${displayStationId} / ${wuStationId}`,
+                stationId: displayStationId,
+                stationName
+              });
+            }
+          }
+          break;
+        } catch (err: any) {
+          console.warn(`[DailySync] Errore WU dailysummary (${wuStationId}) con chiave ${apiKey.slice(0, 6)}...:`, err?.message || err);
+        }
+      }
+    } catch (err: any) {
+      console.warn(`[DailySync] Errore recupero WU dailysummary (${wuStationId}):`, err?.message || err);
+    }
+    return { consolidated, todayEntry };
+  }
+
+  function mergeDailyEntries(base: any[], incoming: any[]): any[] {
+    const map = new Map<string, any>();
+    for (const item of base) {
+      if (item && item.date) map.set(item.date, item);
+    }
+    for (const item of incoming) {
+      if (item && item.date) {
+        const existing = map.get(item.date);
+        map.set(item.date, existing ? { ...existing, ...item } : item);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
+  }
+
   async function syncStationDailyArchive(stationId: '2610' | '3124' | string, year: number, month: number) {
     const isCasole = String(stationId).toUpperCase().includes('CASAL') || String(stationId).toUpperCase().includes('CASOLE') || String(stationId).includes('3124') || String(stationId).includes('2716');
     const lmTargetId = isCasole ? '2716' : '2610';
-    const displayStationId = isCasole ? '3124' : '2610';
+    const wuStationId: 'ICELIC2' | 'ICASAL84' = isCasole ? 'ICASAL84' : 'ICELIC2';
+    const displayStationId: '2610' | '3124' = isCasole ? '3124' : '2610';
     const stationName = isCasole ? 'Casole Bruzio (671m)' : 'Celico (820m)';
     const cacheKey = `${displayStationId}_${year}_${month}`;
 
@@ -1510,12 +1630,25 @@ async function startServer() {
     const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(nowRome);
     const yesterdayRome = new Date(nowRome.getTime() - 24 * 60 * 60 * 1000);
     const maxConsolidatedDateAllowed = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(yesterdayRome);
+    const [maxY, maxM] = maxConsolidatedDateAllowed.split('-').map(Number);
+    const isTargetCurrentOrYesterdayMonth = year === maxY && month === maxM;
 
     const now = Date.now();
-    // Cache valida 10 minuti
-    if (dailyArchiveCache[cacheKey] && (now - dailyArchiveCache[cacheKey].timestamp < 10 * 60 * 1000)) {
-      return dailyArchiveCache[cacheKey];
+    const cached = dailyArchiveCache[cacheKey];
+    if (cached) {
+      const hasYesterday = !isTargetCurrentOrYesterdayMonth || cached.records.some(r => r.date === maxConsolidatedDateAllowed);
+      const ttl = hasYesterday ? 10 * 60 * 1000 : 2 * 60 * 1000;
+      if (now - cached.timestamp < ttl) {
+        return cached;
+      }
     }
+
+    const baseRecords = getLineameteoDailyRecordsForMonth(year, month, displayStationId)
+      .filter(r => r.date <= maxConsolidatedDateAllowed);
+
+    let scrapedRecords: any[] = [];
+    let todayEntry: any = null;
+    let lmReachable = false;
 
     try {
       const mStr = String(month).padStart(2, '0');
@@ -1526,11 +1659,11 @@ async function startServer() {
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
       };
 
-      const tableRes = await fetch(tableUrl, { headers, signal: AbortSignal.timeout(7000) });
+      const tableRes = await fetch(tableUrl, { headers, signal: AbortSignal.timeout(4500) });
       if (tableRes.ok) {
+        lmReachable = true;
         const html = await tableRes.text();
         const rows = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => m[1]);
-        const scrapedRecords: any[] = [];
 
         rows.forEach(r => {
           const cells = [...r.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(m => m[1].replace(/<[^>]+>/g, '').trim());
@@ -1545,7 +1678,7 @@ async function startServer() {
             const windGust = parseFloat(cells[6]);
             const rain = parseFloat(cells[7]);
 
-            if (!isNaN(dayNum) && !isNaN(tMin) && !isNaN(tMax)) {
+            if (!isNaN(dayNum) && !isNaN(tMin) && !isNaN(tMax) && dStr <= maxConsolidatedDateAllowed) {
               scrapedRecords.push({
                 date: dStr,
                 year,
@@ -1572,80 +1705,84 @@ async function startServer() {
           }
         });
 
-        const consolidated = scrapedRecords.filter(r => r.date <= maxConsolidatedDateAllowed);
+        // Solo se retemeteo.lineameteo.it risponde, prova anche la telemetria live odierna data.php
+        if (isTargetCurrentOrYesterdayMonth) {
+          try {
+            const [resT, resR, resP] = await Promise.all([
+              fetch(`https://retemeteo.lineameteo.it/stazioni/data.php?id=${lmTargetId}&param=Temperatura`, { headers, signal: AbortSignal.timeout(3000) }),
+              fetch(`https://retemeteo.lineameteo.it/stazioni/data.php?id=${lmTargetId}&param=Pioggia`, { headers, signal: AbortSignal.timeout(3000) }),
+              fetch(`https://retemeteo.lineameteo.it/stazioni/data.php?id=${lmTargetId}&param=Pressione`, { headers, signal: AbortSignal.timeout(3000) })
+            ]);
+            const textT = await resT.text();
+            const textR = await resR.text();
+            const textP = await resP.text();
 
-        // Fetch live telemetry odierna in tempo reale da LineaMeteo data.php
-        let todayEntry: any = null;
-        try {
-          const [resT, resR, resP] = await Promise.all([
-            fetch(`https://retemeteo.lineameteo.it/stazioni/data.php?id=${lmTargetId}&param=Temperatura`, { headers, signal: AbortSignal.timeout(4000) }),
-            fetch(`https://retemeteo.lineameteo.it/stazioni/data.php?id=${lmTargetId}&param=Pioggia`, { headers, signal: AbortSignal.timeout(4000) }),
-            fetch(`https://retemeteo.lineameteo.it/stazioni/data.php?id=${lmTargetId}&param=Pressione`, { headers, signal: AbortSignal.timeout(4000) })
-          ]);
-          const textT = await resT.text();
-          const textR = await resR.text();
-          const textP = await resP.text();
+            const parseTsv = (txt: string) => txt.trim().split('\n').map(l => {
+              const p = l.split('\t');
+              return { time: p[0], val: parseFloat(p[1]) };
+            }).filter(item => !isNaN(item.val));
 
-          const parseTsv = (txt: string) => txt.trim().split('\n').map(l => {
-            const p = l.split('\t');
-            return { time: p[0], val: parseFloat(p[1]) };
-          }).filter(item => !isNaN(item.val));
+            const tPoints = parseTsv(textT);
+            const rPoints = parseTsv(textR);
+            const pPoints = parseTsv(textP);
 
-          const tPoints = parseTsv(textT);
-          const rPoints = parseTsv(textR);
-          const pPoints = parseTsv(textP);
+            if (tPoints.length > 0) {
+              const minT = Number(Math.min(...tPoints.map(p => p.val)).toFixed(1));
+              const maxT = Number(Math.max(...tPoints.map(p => p.val)).toFixed(1));
+              const rainTot = rPoints.length > 0 ? Number(Math.max(...rPoints.map(p => p.val)).toFixed(1)) : 0.0;
+              const lastPr = pPoints.length > 0 ? Number(pPoints[pPoints.length - 1].val.toFixed(1)) : 1022.0;
 
-          if (tPoints.length > 0) {
-            const minT = Number(Math.min(...tPoints.map(p => p.val)).toFixed(1));
-            const maxT = Number(Math.max(...tPoints.map(p => p.val)).toFixed(1));
-            const rainTot = rPoints.length > 0 ? Number(Math.max(...rPoints.map(p => p.val)).toFixed(1)) : 0.0;
-            const lastPr = pPoints.length > 0 ? Number(pPoints[pPoints.length - 1].val.toFixed(1)) : 1022.0;
-
-            todayEntry = {
-              date: todayStr,
-              year: parseInt(todayStr.split('-')[0], 10),
-              month: parseInt(todayStr.split('-')[1], 10),
-              day: parseInt(todayStr.split('-')[2], 10),
-              tempMin: minT,
-              tempMax: maxT,
-              tempAvg: null,
-              tempAvgMethod: 'not_available',
-              tempAvgNote: 'Giornata odierna in corso non ancora archiviata e consolidata',
-              humidityAvg: rainTot > 0 ? 92 : 70,
-              pressureAvg: lastPr,
-              precipTotal: rainTot,
-              windSpeedAvg: 1.2,
-              windGustMax: 10.5,
-              solarMax: 500,
-              uvMax: 4,
-              source: `Archivio Ufficiale #${displayStationId} (Provvisorio Odierno)`,
-              stationId: displayStationId,
-              stationName
-            };
+              todayEntry = {
+                date: todayStr,
+                year: parseInt(todayStr.split('-')[0], 10),
+                month: parseInt(todayStr.split('-')[1], 10),
+                day: parseInt(todayStr.split('-')[2], 10),
+                tempMin: minT,
+                tempMax: maxT,
+                tempAvg: null,
+                tempAvgMethod: 'not_available',
+                tempAvgNote: 'Giornata odierna in corso non ancora archiviata e consolidata',
+                humidityAvg: rainTot > 0 ? 92 : 70,
+                pressureAvg: lastPr,
+                precipTotal: rainTot,
+                windSpeedAvg: 1.2,
+                windGustMax: 10.5,
+                solarMax: 500,
+                uvMax: 4,
+                source: `Archivio Ufficiale #${displayStationId} (Provvisorio Odierno)`,
+                stationId: displayStationId,
+                stationName
+              };
+            }
+          } catch (liveErr) {
+            console.warn(`[DailySync] Impossibile recuperare live telemetry odierna da LineaMeteo per ${displayStationId}:`, liveErr);
           }
-        } catch (liveErr) {
-          console.warn(`[DailySync] Impossibile recuperare live telemetry odierna per ${displayStationId}:`, liveErr);
-        }
-
-        if (consolidated.length > 0) {
-          dailyArchiveCache[cacheKey] = {
-            records: consolidated,
-            todayProvisional: todayEntry || (isCasole ? CASOLE_OGGI_PROVVISORIO : CELICO_OGGI_PROVVISORIO),
-            timestamp: now
-          };
-          return dailyArchiveCache[cacheKey];
         }
       }
     } catch (err: any) {
-      console.warn(`[DailySync] Errore scrape LineaMeteo per ${lmTargetId}:`, err?.message || err);
+      console.warn(`[DailySync] LineaMeteo (${lmTargetId}) non raggiungibile (${err?.message || err}). Uso backfill reale stazione ${wuStationId}...`);
     }
 
-    // Fallback garantito in-situ (pre-calibrato con le registrazioni reali LineaMeteo)
-    const rawRecords = getLineameteoDailyRecordsForMonth(year, month, isCasole ? '3124' : '2610');
-    const records = rawRecords.filter(r => r.date <= maxConsolidatedDateAllowed);
+    // Backfill automatico dalla stessa stazione fisica su Weather Underground (ICELIC2 / ICASAL84)
+    // se retemeteo.lineameteo.it è irraggiungibile o non ha ancora aggiornato ieri
+    let wuRecords: any[] = [];
+    const lmHasYesterday = !isTargetCurrentOrYesterdayMonth || scrapedRecords.some(r => r.date === maxConsolidatedDateAllowed);
+    if (!lmReachable || !lmHasYesterday || !todayEntry) {
+      const wuRes = await fetchWuDailySummaryRecords(wuStationId, displayStationId, stationName, year, month, todayStr, maxConsolidatedDateAllowed);
+      wuRecords = wuRes.consolidated;
+      if (!todayEntry && wuRes.todayEntry) {
+        todayEntry = wuRes.todayEntry;
+      }
+    }
+
+    // Merge gerarchico: WU 7-day reale riempie i buchi → base consolidata preservata → LineaMeteo ufficiale live (priorità assoluta)
+    const mergedWithBase = mergeDailyEntries(wuRecords, baseRecords);
+    const finalRecords = mergeDailyEntries(mergedWithBase, scrapedRecords)
+      .filter(r => r.date <= maxConsolidatedDateAllowed && r.year === year && r.month === month);
+
     dailyArchiveCache[cacheKey] = {
-      records,
-      todayProvisional: isCasole ? CASOLE_OGGI_PROVVISORIO : CELICO_OGGI_PROVVISORIO,
+      records: finalRecords,
+      todayProvisional: todayEntry || (isCasole ? CASOLE_OGGI_PROVVISORIO : CELICO_OGGI_PROVVISORIO),
       timestamp: now
     };
     return dailyArchiveCache[cacheKey];
@@ -1659,7 +1796,7 @@ async function startServer() {
     const year = req.query.year ? parseInt(String(req.query.year), 10) : defaultYear;
     const month = req.query.month ? parseInt(String(req.query.month), 10) : defaultMonth;
     const requestedStation = String(req.query.stationId || '2610').trim();
-    const isCasole = requestedStation.toUpperCase().includes('CASAL') || requestedStation.toUpperCase().includes('CASOLE') || requestedStation.includes('3124');
+    const isCasole = requestedStation.toUpperCase().includes('CASAL') || requestedStation.toUpperCase().includes('CASOLE') || requestedStation.includes('3124') || requestedStation.includes('2716');
 
     const result = await syncStationDailyArchive(isCasole ? '3124' : '2610', year, month);
     const records = result.records;

@@ -365,7 +365,7 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
   const [showPress24h, setShowPress24h] = useState<boolean>(false);
   const [showForecastSeriesMtd, setShowForecastSeriesMtd] = useState<boolean>(false);
 
-  // Archivio tabellare: unicamente mese corrente (Novembre 2026 MTD)
+  // Archivio tabellare: unicamente mese corrente (Dicembre 2026 MTD)
   const [archiveStationSelect, setArchiveStationSelect] = useState<'CELICO' | 'CASOLE'>('CELICO');
   const selectedArchiveMonth = useMemo(() => ({
     year: currentYear,
@@ -375,8 +375,8 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
   const isCurrentMonthSelected = true;
 
   const selectedArchiveMonthLabel = useMemo(() => {
-    return 'Novembre';
-  }, []);
+    return currentMonthNameCap;
+  }, [currentMonthNameCap]);
 
   const displayedArchiveRecords = useMemo(() => {
     const stationId = archiveStationSelect === 'CELICO' ? '2610' : '3124';
@@ -2129,7 +2129,7 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
             </div>
             <h3 className="text-base font-bold text-white flex items-center gap-2 mt-1">
               <FileSpreadsheet className="w-5 h-5 text-indigo-400" />
-              <span>ARCHIVIO GIORNALIERO UFFICIALE (NOVEMBRE 2026 - MTD)</span>
+              <span>ARCHIVIO GIORNALIERO UFFICIALE ({currentMonthNameCap.toUpperCase()} {currentYear} - MTD)</span>
             </h3>
           </div>
 
@@ -2157,11 +2157,11 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
               </button>
             </div>
 
-            {/* Solo Mese Corrente (Novembre 2026 MTD) */}
+            {/* Solo Mese Corrente (In corso MTD) */}
             <div className="flex items-center gap-1.5 bg-slate-800 px-3 py-1.5 rounded-xl border border-cyan-500/30 shadow-sm">
               <Calendar className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
               <span className="text-xs font-bold text-cyan-300">
-                Novembre 2026 (In corso MTD)
+                {currentMonthNameCap} {currentYear} (In corso MTD)
               </span>
             </div>
           </div>

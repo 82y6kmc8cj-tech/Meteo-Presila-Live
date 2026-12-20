@@ -221,44 +221,124 @@ function generateForecastDaysAndTomorrow(
   const dayNames = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
   const monthsShort = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
   const keys: ('today' | 'tomorrow' | 'after_tomorrow')[] = ['today', 'tomorrow', 'after_tomorrow'];
-  const labels = ['Oggi', 'Domani', 'Dopodiché'];
+  const labels = ['Oggi', 'Domani', 'Dopodomani'];
+
+  const hasLiveData = Boolean(
+    dCasole?.time &&
+    dCelico?.time &&
+    todayIndex >= 0 &&
+    dCasole.temperature_2m_max?.[todayIndex] != null &&
+    dCelico.temperature_2m_max?.[todayIndex] != null
+  );
+
+  if (!hasLiveData) {
+    const unavailableForecast: ThreeDayForecastDay[] = [];
+    for (let fIdx = 0; fIdx < 3; fIdx++) {
+      const fDateObj = new Date(now.getTime() + fIdx * 86400000);
+      const fDayOfWeek = dayNames[fDateObj.getDay()];
+      const fDateFormatted = `${String(fDateObj.getDate()).padStart(2, '0')} ${monthsShort[fDateObj.getMonth()]}`;
+      const fDateRaw = fDateObj.toISOString().split('T')[0];
+
+      unavailableForecast.push({
+        key: keys[fIdx],
+        label: labels[fIdx],
+        dayName: fDayOfWeek,
+        dateFormatted: fDateFormatted,
+        fullDateStr: fDateRaw,
+        isTomorrow: fIdx === 1,
+        isUnavailable: true,
+        conditionText: 'Previsioni in aggiornamento / non disponibili',
+        iconType: 'cloudy',
+        tMin: null,
+        tMax: null,
+        synopticTrend: 'Previsioni in aggiornamento / non disponibili temporaneamente dai modelli numerici.'
+      });
+    }
+
+    const tomorrowDateObj = new Date(now.getTime() + 86400000);
+    const targetDateFormatted = tomorrowDateObj.toLocaleDateString('it-IT', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+
+    const unavailableTomorrow: TomorrowBulletinDetails = {
+      targetDateFormatted: targetDateFormatted.charAt(0).toUpperCase() + targetDateFormatted.slice(1),
+      targetDayName: dayNames[tomorrowDateObj.getDay()],
+      synopticNarrative: 'Previsioni in aggiornamento / non disponibili temporaneamente dai modelli numerici.',
+      summarySentence: 'Previsioni in aggiornamento / non disponibili.',
+      conditionText: 'In aggiornamento',
+      iconType: 'cloudy',
+      isUnavailable: true,
+      celico: {
+        name: 'Celico',
+        altitude: 820,
+        skyCondition: 'In aggiornamento',
+        tempMin: null,
+        tempMax: null,
+        windSummary: 'Previsioni in aggiornamento',
+        rainProb: 0,
+        expectedRainMm: 0,
+        frostRiskText: 'Dati in aggiornamento',
+        snowLineText: 'Dati in aggiornamento',
+        microclimateNote: 'Dati in aggiornamento.'
+      },
+      casole: {
+        name: 'Casole Bruzio',
+        altitude: 671,
+        skyCondition: 'In aggiornamento',
+        tempMin: null,
+        tempMax: null,
+        windSummary: 'Previsioni in aggiornamento',
+        rainProb: 0,
+        expectedRainMm: 0,
+        frostRiskText: 'Dati in aggiornamento',
+        snowLineText: 'Dati in aggiornamento',
+        microclimateNote: 'Dati in aggiornamento.'
+      },
+      orographicComparison: 'Previsioni microclimatiche in aggiornamento.'
+    };
+
+    return { threeDayForecast: unavailableForecast, tomorrowBulletin: unavailableTomorrow };
+  }
 
   const threeDayForecast: ThreeDayForecastDay[] = [];
 
   for (let fIdx = 0; fIdx < 3; fIdx++) {
     const dayIdx = todayIndex + fIdx;
-    const fDateRaw = dCasole?.time?.[dayIdx] || new Date(now.getTime() + fIdx * 86400000).toISOString().split('T')[0];
+    const fDateRaw = dCasole.time[dayIdx] || dCelico.time[dayIdx];
+    if (!fDateRaw) continue;
+
     const fDateObj = new Date(fDateRaw + 'T12:00:00');
     const fDayOfWeek = dayNames[fDateObj.getDay()];
     const fDateFormatted = `${String(fDateObj.getDate()).padStart(2, '0')} ${monthsShort[fDateObj.getMonth()]}`;
 
-    // 1. VENTILAZIONE E RAFFICHE CALIBRATE CON MOS DIREZIONALE
-    const ceDirDeg = Number(dCelico?.wind_direction_10m_dominant?.[dayIdx] ?? 270);
-    const rawCeWind = Number(dCelico?.wind_speed_10m_max?.[dayIdx] ?? 12);
-    const rawCeGust = Number(dCelico?.wind_gusts_10m_max?.[dayIdx] ?? Math.round(rawCeWind * 1.55));
+    const rawCeTMin = Number(dCelico.temperature_2m_min[dayIdx]);
+    const rawCeTMax = Number(dCelico.temperature_2m_max[dayIdx]);
+    const ceWmo = Number(dCelico.weather_code[dayIdx]);
+    const rawCeRainProb = Number(dCelico.precipitation_probability_max?.[dayIdx] ?? 0);
+    const rawCeRainMm = Number(dCelico.precipitation_sum?.[dayIdx] ?? 0);
+    const rawCeWind = Number(dCelico.wind_speed_10m_max?.[dayIdx] ?? 10);
+    const rawCeGust = Number(dCelico.wind_gusts_10m_max?.[dayIdx] ?? Math.round(rawCeWind * 1.55));
+    const ceDirDeg = Number(dCelico.wind_direction_10m_dominant?.[dayIdx] ?? 270);
+
+    const rawCTMin = Number(dCasole.temperature_2m_min[dayIdx]);
+    const rawCTMax = Number(dCasole.temperature_2m_max[dayIdx]);
+    const cWmo = Number(dCasole.weather_code[dayIdx]);
+    const rawCRainProb = Number(dCasole.precipitation_probability_max?.[dayIdx] ?? 0);
+    const rawCRainMm = Number(dCasole.precipitation_sum?.[dayIdx] ?? 0);
+    const rawCWind = Number(dCasole.wind_speed_10m_max?.[dayIdx] ?? 8);
+    const rawCGust = Number(dCasole.wind_gusts_10m_max?.[dayIdx] ?? Math.round(rawCWind * 1.5));
+    const cDirDeg = Number(dCasole.wind_direction_10m_dominant?.[dayIdx] ?? 260);
+
     const ceWindCalib = calibrateWind('CELICO', ceDirDeg, rawCeGust, rawCeWind);
     const ceWind = ceWindCalib.calibratedSpeed;
     const ceGust = ceWindCalib.calibratedGust;
 
-    const cDirDeg = Number(dCasole?.wind_direction_10m_dominant?.[dayIdx] ?? 260);
-    const rawCWind = Number(dCasole?.wind_speed_10m_max?.[dayIdx] ?? 9);
-    const rawCGust = Number(dCasole?.wind_gusts_10m_max?.[dayIdx] ?? Math.round(rawCWind * 1.5));
     const cWindCalib = calibrateWind('CASOLE', cDirDeg, rawCGust, rawCWind);
     const cWind = cWindCalib.calibratedSpeed;
     const cGust = cWindCalib.calibratedGust;
-
-    // 2. CALIBRAZIONE MOS TERMICA SILENZIOSA (thermal_calibration_matrix)
-    const rawCeTMin = Number(dCelico?.temperature_2m_min?.[dayIdx] ?? (9.0 - fIdx * 0.4));
-    const rawCeTMax = Number(dCelico?.temperature_2m_max?.[dayIdx] ?? (16.5 + fIdx * 0.5));
-    const ceWmo = Number(dCelico?.weather_code?.[dayIdx] ?? (fIdx === 0 ? 1 : 2));
-    let ceRainProb = Number(dCelico?.precipitation_probability_max?.[dayIdx] ?? (fIdx === 0 ? 20 : 15));
-    let ceRainMm = Number(dCelico?.precipitation_sum?.[dayIdx] ?? 0);
-
-    const rawCTMin = Number(dCasole?.temperature_2m_min?.[dayIdx] ?? (rawCeTMin + 0.8));
-    const rawCTMax = Number(dCasole?.temperature_2m_max?.[dayIdx] ?? (rawCeTMax + 0.8));
-    const cWmo = Number(dCasole?.weather_code?.[dayIdx] ?? (fIdx === 0 ? 1 : 1));
-    const cRainProb = Number(dCasole?.precipitation_probability_max?.[dayIdx] ?? (fIdx === 0 ? 15 : 10));
-    const cRainMm = Number(dCasole?.precipitation_sum?.[dayIdx] ?? 0);
 
     const estCeCloud = ceWmo <= 1 ? 15 : ceWmo === 2 ? 38 : ceWmo === 3 ? 85 : 90;
     const estCCloud = cWmo <= 1 ? 15 : cWmo === 2 ? 38 : cWmo === 3 ? 85 : 90;
@@ -268,7 +348,7 @@ function generateForecastDaysAndTomorrow(
       rawMax: rawCeTMax,
       avgCloudCover: estCeCloud,
       maxWindSpeed: ceWind,
-      rainMm: ceRainMm,
+      rainMm: rawCeRainMm,
       weatherCode: ceWmo
     });
     const ceTMin = ceThermal.minTemp;
@@ -279,31 +359,31 @@ function generateForecastDaysAndTomorrow(
       rawMax: rawCTMax,
       avgCloudCover: estCCloud,
       maxWindSpeed: cWind,
-      rainMm: cRainMm,
+      rainMm: rawCRainMm,
       weatherCode: cWmo
     });
     let cTMin = cThermal.minTemp;
     const cTMax = cThermal.maxTemp;
 
-    const isCalmClearNight = (cWmo <= 2 && ceWmo <= 2 && cWind <= 10 && cRainMm < 0.5);
+    const isCalmClearNight = (cWmo <= 2 && ceWmo <= 2 && cWind <= 10 && rawCRainMm < 0.5);
     const allowInversion = isCalmClearNight && isCalmInversionObserved();
     if (!allowInversion && cTMin < ceTMin + 0.8) {
       cTMin = Number((ceTMin + 0.8).toFixed(1));
     }
     const casoleInversionActive = allowInversion && cTMin < ceTMin;
 
-    // Ventilazione notturna da Est mantenuta a Celico nei regimi di stabilità
     const isStabilityRegime = ceWind <= 22 && (ceTMax - ceTMin >= 6.0 || isCalmClearNight);
     const celicoWindCompass = isStabilityRegime ? 'E (notte) / W (giorno)' : ceWindCalib.quadrant;
 
-    // Adattamento Stau per flussi da E/NE o SW (se rilevati nei dati di pioggia/vento)
+    let ceRainMm = rawCeRainMm;
+    let ceRainProb = rawCeRainProb;
     if (ceRainMm > 1.0 || ceRainProb > 30) {
       ceRainMm = Number((ceRainMm * 1.35).toFixed(1));
       ceRainProb = Math.min(100, Math.round(ceRainProb * 1.25));
     }
 
     const ceRainCoherent = enforceRainCoherence(ceRainMm, ceRainProb);
-    const cRainCoherent = enforceRainCoherence(cRainMm, cRainProb);
+    const cRainCoherent = enforceRainCoherence(rawCRainMm, rawCRainProb);
     ceRainMm = ceRainCoherent.rainMm;
     ceRainProb = ceRainCoherent.rainProb;
     const finalCRainMm = cRainCoherent.rainMm;
@@ -312,6 +392,49 @@ function generateForecastDaysAndTomorrow(
     const ceCond = getWmoCondition(ceWmo);
     const cCond = getWmoCondition(cWmo);
 
+    let dominantWmo = cWmo;
+    if (ceWmo >= 80 || cWmo >= 80) {
+      dominantWmo = Math.max(ceWmo, cWmo);
+    } else if (ceWmo >= 50 || cWmo >= 50) {
+      dominantWmo = Math.max(ceWmo, cWmo);
+    } else if (ceWmo === 3 || cWmo === 3) {
+      dominantWmo = 3;
+    } else if (ceWmo === 2 || cWmo === 2) {
+      dominantWmo = 2;
+    } else {
+      dominantWmo = Math.max(ceWmo, cWmo);
+    }
+    const dominantCond = getWmoCondition(dominantWmo);
+
+    const dayMin = parseFloat(cTMin.toFixed(1));
+    const dayMax = parseFloat(cTMax.toFixed(1));
+
+    const maxDayRain = Math.max(ceRainMm, finalCRainMm);
+    const maxDayProb = Math.max(ceRainProb, finalCRainProb);
+    const maxGust = Math.max(ceGust, cGust);
+    const rainSnippet = (maxDayRain >= 0.5 || maxDayProb >= 35)
+      ? `possibili precipitazioni (~${maxDayRain.toFixed(1)} mm, probabilità ${maxDayProb}%)`
+      : `tempo asciutto (probabilità pioggia ${maxDayProb}%)`;
+
+    let trendDescription = '';
+    if (dominantWmo >= 95) {
+      trendDescription = `Instabilità convettiva con temporali e locali grandinate (${maxDayRain.toFixed(1)} mm stimati, probabilità ${maxDayProb}%); raffiche fino a ${Math.round(maxGust)} km/h. Temperature: minima ${dayMin.toFixed(1)}°C e massima ${dayMax.toFixed(1)}°C.`;
+    } else if (dominantWmo >= 71 && dominantWmo <= 77) {
+      trendDescription = `Precipitazioni nevose sui rilievi montani oltre 800-1000m (${maxDayRain.toFixed(1)} mm eq., probabilità ${maxDayProb}%). Temperature: minima ${dayMin.toFixed(1)}°C e massima ${dayMax.toFixed(1)}°C.`;
+    } else if (dominantWmo >= 80 && dominantWmo <= 82) {
+      trendDescription = `Rovesci intermittenti previsti lungo la fascia presilana (${maxDayRain.toFixed(1)} mm, probabilità ${maxDayProb}%), con ventilazione a tratti vivace (${Math.round(maxGust)} km/h). Temperature: minima ${dayMin.toFixed(1)}°C e massima ${dayMax.toFixed(1)}°C.`;
+    } else if (maxDayRain >= 0.5 || maxDayProb >= 40) {
+      trendDescription = `Nuvolosità orografica da stau con piogge a tratti (${maxDayRain.toFixed(1)} mm, probabilità ${maxDayProb}%). Temperature: minima ${dayMin.toFixed(1)}°C e massima ${dayMax.toFixed(1)}°C.`;
+    } else if (dominantWmo === 3) {
+      trendDescription = `Cielo molto nuvoloso o coperto per nubi basse a ridosso della Sila, ${rainSnippet}. Temperature: minima ${dayMin.toFixed(1)}°C e massima ${dayMax.toFixed(1)}°C.`;
+    } else if (dominantWmo === 45 || dominantWmo === 48) {
+      trendDescription = `Foschie dense o banchi di nebbia nei fondovalle al primo mattino, poi schiarite; ${rainSnippet}. Temperature: minima ${dayMin.toFixed(1)}°C e massima ${dayMax.toFixed(1)}°C.`;
+    } else if (dominantWmo === 2) {
+      trendDescription = `Cielo parzialmente nuvoloso con nubi sparse e schiarite; ${rainSnippet}. Temperature: minima ${dayMin.toFixed(1)}°C e massima ${dayMax.toFixed(1)}°C.`;
+    } else {
+      trendDescription = `Cielo in prevalenza sereno con ottima visibilità; ${rainSnippet}. Temperature: minima ${dayMin.toFixed(1)}°C e massima ${dayMax.toFixed(1)}°C.`;
+    }
+
     threeDayForecast.push({
       key: keys[fIdx],
       label: labels[fIdx],
@@ -319,6 +442,12 @@ function generateForecastDaysAndTomorrow(
       dateFormatted: fDateFormatted,
       fullDateStr: fDateRaw,
       isTomorrow: fIdx === 1,
+      isUnavailable: false,
+      conditionText: dominantCond.text,
+      iconType: dominantCond.iconType,
+      weatherCode: dominantWmo,
+      tMin: dayMin,
+      tMax: dayMax,
       celico: {
         tempMin: parseFloat(ceTMin.toFixed(1)),
         tempMax: parseFloat(ceTMax.toFixed(1)),
@@ -349,17 +478,7 @@ function generateForecastDaysAndTomorrow(
         frostRisk: cTMin <= 2.5,
         phenomenon: describePhenomenon(cWmo, finalCRainMm, cTMin, cTMax, cGust)
       },
-      synopticTrend: fIdx === 0
-        ? (ceRainMm >= 0.5
-            ? `Giornata con precipitazioni previste (${ceRainMm.toFixed(1)} mm, probabilità ${ceRainProb}%), ventilazione da ${celicoWindCompass} (${Math.round(ceWind)} km/h) e temperature tra ${ceTMin.toFixed(1)}°C e ${ceTMax.toFixed(1)}°C.`
-            : `Tempo ${ceWmo <= 1 ? 'stabile e soleggiato' : 'variabile'} con assenza di piogge significative (${ceRainMm.toFixed(1)} mm, probabilità ${ceRainProb}%), ventilazione moderata da ${celicoWindCompass} ed escursione termica tra ${ceTMin.toFixed(1)}°C e ${ceTMax.toFixed(1)}°C.`)
-        : (fIdx === 1
-          ? (finalCRainMm >= 0.5
-              ? `Tendenza a precipitazioni sparse (${finalCRainMm.toFixed(1)} mm, probabilità ${finalCRainProb}%) con ventilazione e nubi a ridosso dei rilievi.`
-              : `Regime barico ${ceRainProb < 25 ? 'stabile e asciutto' : 'variabile'} con cielo ${(ceCond?.text ?? 'variabile').toLowerCase()} a Celico e ${(cCond?.text ?? 'variabile').toLowerCase()} a Casole, ventilazione da ${celicoWindCompass} e minime attorno a ${Math.min(ceTMin, cTMin).toFixed(1)}°C.`)
-          : (finalCRainMm >= 0.5
-              ? `Instabilità con possibili rovesci (${finalCRainMm.toFixed(1)} mm, probabilità ${finalCRainProb}%).`
-              : `Tempo ${cWmo <= 1 ? 'sereno o poco nuvoloso' : 'variabile'} con temperature stazionarie e brezze locali regolari.`))
+      synopticTrend: trendDescription
     });
   }
 
@@ -373,16 +492,22 @@ function generateForecastDaysAndTomorrow(
   });
 
   const isTomorrowRainy = tomorrow.celico.rainMm >= 0.5 || tomorrow.casole.rainMm >= 0.5;
-  const rainSnippet = isTomorrowRainy
+  const tomorrowRainSnippet = isTomorrowRainy
     ? `Precipitazioni previste nelle 24 ore: attesi circa ${Math.max(tomorrow.celico.rainMm, tomorrow.casole.rainMm).toFixed(1)} mm con probabilità massima al ${Math.max(tomorrow.celico.rainProb, tomorrow.casole.rainProb)}%.`
     : `Precipitazioni assenti o trascurabili (probabilità ${Math.max(tomorrow.celico.rainProb, tomorrow.casole.rainProb)}%), con tempo asciutto su tutta la fascia presilana.`;
 
-  const dynamicSynopticNarrative = `Per la giornata di domani ${targetDateFormatted.toLowerCase()}, la fascia presilana vedrà condizioni di cielo ${(tomorrow.celico.conditionText ?? 'variabile').toLowerCase()} a Celico (820m) e ${(tomorrow.casole.conditionText ?? 'variabile').toLowerCase()} a Casole Bruzio (671m). ${rainSnippet} Ventilazione sui rilievi di Celico da ${tomorrow.celico.windDirCompass} (media ${tomorrow.celico.windSpeed} km/h, raffiche fino a ${tomorrow.celico.windGust} km/h), mentre a Casole Bruzio la ventilazione sarà più debole (${tomorrow.casole.windSpeed} km/h). Temperature stimate: minime tra ${Math.min(tomorrow.celico.tempMin, tomorrow.casole.tempMin).toFixed(1)}°C e ${Math.max(tomorrow.celico.tempMin, tomorrow.casole.tempMin).toFixed(1)}°C, massime tra ${Math.min(tomorrow.celico.tempMax, tomorrow.casole.tempMax).toFixed(1)}°C e ${Math.max(tomorrow.celico.tempMax, tomorrow.casole.tempMax).toFixed(1)}°C.`;
+  const dynamicSynopticNarrative = `Per la giornata di domani ${targetDateFormatted.toLowerCase()}, la fascia presilana vedrà condizioni di cielo ${(tomorrow.conditionText || tomorrow.casole.conditionText || 'variabile').toLowerCase()}. ${tomorrowRainSnippet} Ventilazione sui rilievi di Celico da ${tomorrow.celico.windDirCompass} (media ${tomorrow.celico.windSpeed} km/h, raffiche fino a ${tomorrow.celico.windGust} km/h), mentre a Casole Bruzio la ventilazione sarà più debole (${tomorrow.casole.windSpeed} km/h). Temperature stimate: minima di ${tomorrow.tMin}°C e massima di ${tomorrow.tMax}°C (Celico: ${tomorrow.celico.tempMin}°C / ${tomorrow.celico.tempMax}°C; Casole Bruzio: ${tomorrow.casole.tempMin}°C / ${tomorrow.casole.tempMax}°C).`;
 
   const tomorrowBulletin: TomorrowBulletinDetails = {
     targetDateFormatted: targetDateFormatted.charAt(0).toUpperCase() + targetDateFormatted.slice(1),
     targetDayName: tomorrow.dayName,
     synopticNarrative: dynamicSynopticNarrative,
+    summarySentence: dynamicSynopticNarrative,
+    tempMin: tomorrow.tMin,
+    tempMax: tomorrow.tMax,
+    conditionText: tomorrow.conditionText,
+    iconType: tomorrow.iconType,
+    isUnavailable: false,
     celico: {
       name: 'Celico',
       altitude: 820,
@@ -481,36 +606,48 @@ function buildFallbackBulletin(pws?: PwsObservationData | null): WeatherBulletin
     });
   }
 
-  const casoleTodayRainProb = 20;
-  const celicoTodayRainProb = 25;
-
   const casoleYesterday = getActualStationYesterday('casole', pws);
   const celicoYesterday = getActualStationYesterday('celico', pws);
 
-  const { threeDayForecast, tomorrowBulletin } = generateForecastDaysAndTomorrow(null, null, 0, now);
+  const { threeDayForecast, tomorrowBulletin } = generateForecastDaysAndTomorrow(null, null, -1, now);
+
+  let wMax = -99;
+  let wMaxLoc = 'Casole Bruzio';
+  let wMaxDate = '';
+  let wMin = 99;
+  let wMinLoc = 'Celico';
+  let wMinDate = '';
+  weeklyDays.forEach(d => {
+    if (d.casole.tempMax > wMax) { wMax = d.casole.tempMax; wMaxLoc = 'Casole Bruzio'; wMaxDate = d.date; }
+    if (d.celico.tempMax > wMax) { wMax = d.celico.tempMax; wMaxLoc = 'Celico'; wMaxDate = d.date; }
+    if (d.celico.tempMin < wMin) { wMin = d.celico.tempMin; wMinLoc = 'Celico'; wMinDate = d.date; }
+    if (d.casole.tempMin < wMin) { wMin = d.casole.tempMin; wMinLoc = 'Casole Bruzio'; wMinDate = d.date; }
+  });
 
   return {
     issueDate: dateStr,
     issueDateIso: getRomeDateISO(now),
     formattedTime: timeStr,
-    edition: 'Edizione Mattutina Ufficiale delle 07:30',
+    edition: 'Edizione delle ' + timeStr,
     synopticSummary:
-      'Un campo di pressione relativamente livellato sul Tirreno meridionale garantisce tempo in prevalenza stabile sulla fascia presilana, pur con residui addensamenti cumuliformi a ridosso dei rilievi del Cannavino. Ventilazione debole o moderata da ponente con brezza di monte al primo mattino. Nel corso delle ore pomeridiane non si escludono locali addensamenti lungo i costoni boscosi con isolata possibilità di debole pioviggine o pioggia fine.',
+      'Previsioni in fase di aggiornamento e sincronizzazione con i modelli meteorologici ad alta risoluzione. Consulta le telemetrie in tempo reale per lo stato atmosferico attuale.',
     casole: {
       name: 'Casole Bruzio (Casali del Manco)',
       elevation: 671,
       today: {
-        summary: 'Cielo poco nuvoloso al mattino con addensamenti pomeridiani sui contrafforti orientali. Possibilità di debole pioviggine o pioggia isolata.',
-        condition: 'Parzialmente Nuvoloso / Possibile Pioviggine',
-        tempMin: 6.8,
-        tempMax: 16.5,
-        humidityAvg: 68,
-        windDescription: 'Brezza da Scirocco (SE) al mattino in rotazione a Ponente (W) nel pomeriggio (8-14 km/h)',
-        rainProbability: casoleTodayRainProb,
-        expectedRainMm: 0.4,
+        summary: pws?.temp != null
+          ? `Telemetria stazione Casole: temperatura ${pws.temp.toFixed(1)}°C, umidità ${pws.humidity ?? 65}%. Previsioni dettagliate in aggiornamento.`
+          : 'Previsioni in aggiornamento / non disponibili temporaneamente dai modelli numerici.',
+        condition: 'In aggiornamento',
+        tempMin: pws?.temp ? Number((pws.temp - 2).toFixed(1)) : 0,
+        tempMax: pws?.temp ? Number((pws.temp + 2).toFixed(1)) : 0,
+        humidityAvg: pws?.humidity ?? 65,
+        windDescription: pws?.windSpeed ? `Vento live ${pws.windSpeed} km/h` : 'Previsioni in aggiornamento',
+        rainProbability: 0,
+        expectedRainMm: 0,
         snowLevelMeters: null,
-        uvIndex: 4,
-        bioclimaticComfort: 'Gradevole nelle ore centrali, fresco al primo mattino e dopo il tramonto'
+        uvIndex: 1,
+        bioclimaticComfort: 'Previsioni in aggiornamento'
       },
       yesterday: casoleYesterday
     },
@@ -518,22 +655,22 @@ function buildFallbackBulletin(pws?: PwsObservationData | null): WeatherBulletin
       name: 'Celico Presila',
       elevation: 750,
       today: {
-        summary: 'Nubi irregolari più consistenti a ridosso della SS107 e valico del Cannavino. Possibilità di pioggia minima o brevi rovesci isolati nel pomeriggio.',
-        condition: 'Nubi sparse con debole instabilità pomeridiana',
-        tempMin: 5.9,
-        tempMax: 15.2,
-        humidityAvg: 73,
-        windDescription: 'Vento moderato da Nord-Ovest lungo il corridoio montano del Cannavino (12-22 km/h)',
-        rainProbability: celicoTodayRainProb,
-        expectedRainMm: 0.8,
+        summary: 'Previsioni in aggiornamento / non disponibili temporaneamente dai modelli numerici.',
+        condition: 'In aggiornamento',
+        tempMin: pws?.temp ? Number((pws.temp - 3).toFixed(1)) : 0,
+        tempMax: pws?.temp ? Number((pws.temp + 1).toFixed(1)) : 0,
+        humidityAvg: 70,
+        windDescription: 'Previsioni in aggiornamento',
+        rainProbability: 0,
+        expectedRainMm: 0,
         snowLevelMeters: null,
-        uvIndex: 4,
-        bioclimaticComfort: 'Fresco e umido al mattino, ventilato nel pomeriggio'
+        uvIndex: 1,
+        bioclimaticComfort: 'Previsioni in aggiornamento'
       },
       yesterday: celicoYesterday
     },
     microclimaticComparison:
-      'Il confronto evidenzia la tipica asimmetria orografica della Presila Cosentina: Celico (750m s.l.m.), trovandosi circa 80 metri più in alto di Casole Bruzio e direttamente esposta all\'imbocco della gola del Cannavino, registra temperature minime inferiori di circa 1.0°C - 1.2°C, un tasso di umidità relativo più elevato (+5%) e una probabilità di pioggia minima leggermente superiore (25% vs 20%) dovuta al sollevamento orografico delle masse d\'aria tirreniche.',
+      'Confronto microclimatico in aggiornamento. Rilevamento telemetrico attivo.',
     tomorrowBulletin,
     threeDayForecast,
     weeklySummary: {
@@ -543,17 +680,16 @@ function buildFallbackBulletin(pws?: PwsObservationData | null): WeatherBulletin
       totalRainCelico: parseFloat(rainCelicoTot.toFixed(1)),
       rainyDaysCount: rainyCount,
       dryDaysCount: 7 - rainyCount,
-      weeklyMaxTemp: { value: 29.4, location: 'Celico (820m)', date: 'Ieri' },
-      weeklyMinTemp: { value: 10.9, location: 'Celico (820m)', date: 'Ieri' },
+      weeklyMaxTemp: { value: wMax !== -99 ? wMax : 15.0, location: wMaxLoc, date: wMaxDate || 'Ieri' },
+      weeklyMinTemp: { value: wMin !== 99 ? wMin : 5.0, location: wMinLoc, date: wMinDate || 'Ieri' },
       highlightEvents: [
         `Consuntivo settimanale basato sulle rilevazioni registrate dalle stazioni meteo della Presila.`,
         `Accumulo settimanale totale: ${rainCasoleTot.toFixed(1)} mm a Casole Bruzio contro ${rainCelicoTot.toFixed(1)} mm a Celico.`,
-        `Registrati ${rainyCount} giorni con precipitazioni misurabili e ${7 - rainyCount} giorni stabili e soleggiati.`,
-        'Escursione termica marcata nelle valli presilane con inversioni notturne a Casole e ventilazione di valico a Celico.'
+        `Registrati ${rainyCount} giorni con precipitazioni misurabili e ${7 - rainyCount} giorni stabili e soleggiati.`
       ],
       days: weeklyDays,
       agroClimaticAssessment:
-        'Le precipitazioni dell\'ultima settimana e le temperature moderate hanno mantenuto ottimale il tasso di umidità del suolo per gli uliveti e i vigneti pedemontani di Casole Bruzio e per i castagneti di Celico, senza rischi immediati di gelate tardive.'
+        'Stato agrometeorologico monitorato in tempo reale mediante le stazioni e i sensori al suolo della Presila Cosentina.'
     }
   };
 }
@@ -642,11 +778,16 @@ export async function fetchWeatherBulletin(pws?: PwsObservationData | null, forc
     const currentHour = now.getHours();
     const timeStr = `${String(currentHour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
-    // Index 7 is today (past_days=7 means indexes 0..6 are the past 7 days, index 7 is today, index 8 is tomorrow)
-    const todayIndex = 7;
-    const yesterdayIndex = 6;
+    let todayIndex = dCasole.time.findIndex((t: string) => t === currentRomeDate);
+    if (todayIndex === -1) {
+      todayIndex = dCelico.time.findIndex((t: string) => t === currentRomeDate);
+    }
+    if (todayIndex === -1) {
+      todayIndex = Math.max(0, dCasole.time.length - 4);
+    }
+    const yesterdayIndex = Math.max(0, todayIndex - 1);
 
-    // Past 7 days: indexes 0 to 6
+    // Past 7 days: indexes preceding today
     const dayNames = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
     const weeklyDays: WeeklyPhenomenonDay[] = [];
     let totRainCasole = 0;
@@ -663,7 +804,8 @@ export async function fetchWeatherBulletin(pws?: PwsObservationData | null, forc
     const celicoLogs = getStationDailyLogs('CELICO_2610');
     const casoleLogs = getStationDailyLogs('ICASAL84');
 
-    for (let i = 0; i < 7; i++) {
+    const pastStart = Math.max(0, todayIndex - 7);
+    for (let i = pastStart; i < todayIndex; i++) {
       const dateRaw = dCasole.time[i]; // "YYYY-MM-DD"
       const dateObj = new Date(dateRaw);
       const dayOfWeek = dayNames[dateObj.getDay()];
@@ -683,7 +825,6 @@ export async function fetchWeatherBulletin(pws?: PwsObservationData | null, forc
       const ceWmo = dCelico.weather_code[i] ?? 0;
 
       // Rispetta il gradiente altitudinale naturale (150m di dislivello: Celico 820m più fredda di ~0.8°C rispetto a Casole 671m)
-      // Nessuna sottrazione artificiale fissa (-2.0°C)
       const isClearNightW = cWmo <= 2 && ceWmo <= 2 && cRain < 0.5;
       const allowWeeklyInversion = isClearNightW && isCalmInversionObserved();
       const cTMinRaw = casoleRec
@@ -753,8 +894,6 @@ export async function fetchWeatherBulletin(pws?: PwsObservationData | null, forc
     const casoleTodayWind = Math.max(2, Math.min(12, Math.round(rawCasoleWind * 0.6)));
     const casoleTodayTMax = dCasole.temperature_2m_max[todayIndex] ?? (celicoTodayTMax + 1.6);
 
-    // Minima notturna: rispetta il gradiente altitudinale naturale (150m di dislivello: Celico 820m naturalmente più fredda di ~0.8°C rispetto a Casole 671m)
-    // Nessuna sottrazione artificiale fissa (-2.0°C). Casole è più fredda solo se confermato da stazioni in calma notturna.
     const isTodayCalmClear = (casoleTodayWmo <= 2 && casoleTodayWind <= 8 && casoleTodayRainSum < 0.5);
     const isTodayCalmInversion = isTodayCalmClear && isCalmInversionObserved();
     const casoleTodayTMin = isTodayCalmInversion
@@ -775,8 +914,8 @@ export async function fetchWeatherBulletin(pws?: PwsObservationData | null, forc
       now
     );
 
-    // Se disponibile, utilizziamo la previsione ad alta risoluzione Open-Meteo alle coordinate 39.30, 16.35
-    const tomorrowBulletin: TomorrowBulletinDetails = tomorrowResult
+    // Se disponibile e valido, utilizziamo la previsione oraria ad alta risoluzione Open-Meteo per domani
+    const tomorrowBulletin: TomorrowBulletinDetails = (tomorrowResult && !tomorrowResult.isUnavailable)
       ? {
           targetDateFormatted: tomorrowResult.targetDateFormatted,
           targetDayName: tomorrowResult.targetDayName,
@@ -843,6 +982,28 @@ export async function fetchWeatherBulletin(pws?: PwsObservationData | null, forc
           modelResolution: celicoRes.modelResolution,
           modelSourceLabel: `Open-Meteo High-Res (${celicoRes.modelLabel}) · Casole/Celico`
         };
+
+    // Sincronizzazione rigorosa: treDayForecast[1] e tomorrowBulletin condividono esattamente le stesse variabili min/max
+    if (threeDayForecast.length > 1) {
+      if (tomorrowResult && !tomorrowResult.isUnavailable) {
+        threeDayForecast[1].tMin = tomorrowResult.tempMin;
+        threeDayForecast[1].tMax = tomorrowResult.tempMax;
+        threeDayForecast[1].conditionText = tomorrowResult.conditionText;
+        threeDayForecast[1].iconType = tomorrowResult.iconType;
+        threeDayForecast[1].synopticTrend = tomorrowResult.summarySentence;
+        threeDayForecast[1].celico.tempMin = tomorrowResult.celico.tempMin;
+        threeDayForecast[1].celico.tempMax = tomorrowResult.celico.tempMax;
+        threeDayForecast[1].casole.tempMin = tomorrowResult.casole.tempMin;
+        threeDayForecast[1].casole.tempMax = tomorrowResult.casole.tempMax;
+      } else {
+        tomorrowBulletin.tempMin = threeDayForecast[1].tMin;
+        tomorrowBulletin.tempMax = threeDayForecast[1].tMax;
+        tomorrowBulletin.conditionText = threeDayForecast[1].conditionText;
+        tomorrowBulletin.iconType = threeDayForecast[1].iconType;
+        tomorrowBulletin.summarySentence = threeDayForecast[1].synopticTrend;
+        tomorrowBulletin.synopticNarrative = threeDayForecast[1].synopticTrend;
+      }
+    }
 
     const bulletin: WeatherBulletinData = {
       issueDate: dateStr,

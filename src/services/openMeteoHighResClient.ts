@@ -29,13 +29,6 @@ export interface HighResModelInfo {
 
 export const PRESILA_HIGH_RES_CHAIN: HighResModelInfo[] = [
   {
-    id: 'icon_d2',
-    label: 'ICON-D2 (2.2 km)',
-    resolution: '2.2 km',
-    meshKm: 2.2,
-    description: 'Modello ad altissima risoluzione orografica DWD (2.2 km)'
-  },
-  {
     id: 'best_match',
     label: 'Best Match (Alta Risoluzione)',
     resolution: '1.3 - 2.5 km',
@@ -131,8 +124,9 @@ export async function fetchOpenMeteoHighRes(
       // Coordinate identiche tra Dev e Prod
       url.searchParams.set('latitude', options.latitude.toFixed(4));
       url.searchParams.set('longitude', options.longitude.toFixed(4));
-      url.searchParams.set('timezone', options.timezone || 'Europe/Rome');
-      url.searchParams.set('models', model.id);
+      if (model.id && model.id !== 'best_match') {
+        url.searchParams.set('models', model.id);
+      }
 
       if (options.daily) url.searchParams.set('daily', options.daily);
       if (options.hourly) url.searchParams.set('hourly', options.hourly);

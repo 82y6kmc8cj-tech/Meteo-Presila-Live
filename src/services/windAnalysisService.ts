@@ -15,6 +15,8 @@ import {
   CASOLE_OTTOBRE_2026_DAILY,
   CELICO_NOVEMBRE_2026_DAILY,
   CASOLE_NOVEMBRE_2026_DAILY,
+  CELICO_DICEMBRE_2026_DAILY,
+  CASOLE_DICEMBRE_2026_DAILY,
   CELICO_OGGI_PROVVISORIO,
   CASOLE_OGGI_PROVVISORIO,
   getObservedMonthToDateRecords,
@@ -430,24 +432,24 @@ function formatEntryItalianDate(dateStr: string, fallbackMonth?: number, fallbac
         const y = parseInt(parts[0], 10);
         const m = parseInt(parts[1], 10);
         const d = parseInt(parts[2], 10);
-        const mName = ITALIAN_MONTH_NAMES[m - 1] || 'Novembre';
+        const mName = ITALIAN_MONTH_NAMES[m - 1] || ITALIAN_MONTH_NAMES[new Date().getMonth()];
         return `${d} ${mName} ${y}`;
       }
     }
     const d = new Date(dateStr);
     if (!isNaN(d.getTime())) {
       const day = d.getDate();
-      const month = ITALIAN_MONTH_NAMES[d.getMonth()] || 'Novembre';
+      const month = ITALIAN_MONTH_NAMES[d.getMonth()] || ITALIAN_MONTH_NAMES[new Date().getMonth()];
       const year = d.getFullYear();
       return `${day} ${month} ${year}`;
     }
   } catch {}
-  return `${fallbackMonth ? ITALIAN_MONTH_NAMES[fallbackMonth - 1] : 'Novembre'} ${fallbackYear || 2026}`;
+  return `${fallbackMonth ? ITALIAN_MONTH_NAMES[fallbackMonth - 1] : ITALIAN_MONTH_NAMES[new Date().getMonth()]} ${fallbackYear || new Date().getFullYear()}`;
 }
 
 /**
  * Raccoglie tutti i record storici ufficiali osservati da LineaMeteo per Celico (#2610) e Casole (#3124),
- * coprendo Settembre, Ottobre, Novembre e mesi correnti/futuri.
+ * coprendo Settembre, Ottobre, Novembre, Dicembre e mesi correnti/futuri.
  */
 function buildBaseOfficialHistoricalRecords(): HistoricalWindRecord[] {
   const allDailyEntries: LineameteoDailyEntry[] = [
@@ -456,7 +458,9 @@ function buildBaseOfficialHistoricalRecords(): HistoricalWindRecord[] {
     ...CELICO_OTTOBRE_2026_DAILY,
     ...CASOLE_OTTOBRE_2026_DAILY,
     ...CELICO_NOVEMBRE_2026_DAILY,
-    ...CASOLE_NOVEMBRE_2026_DAILY
+    ...CASOLE_NOVEMBRE_2026_DAILY,
+    ...CELICO_DICEMBRE_2026_DAILY,
+    ...CASOLE_DICEMBRE_2026_DAILY
   ];
 
   if (CELICO_OGGI_PROVVISORIO && typeof CELICO_OGGI_PROVVISORIO.windGustMax === 'number' && CELICO_OGGI_PROVVISORIO.windGustMax > 0) {

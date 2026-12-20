@@ -16,7 +16,10 @@ interface WmoCondition {
   iconType: ForecastDay['iconType'];
 }
 
-export function getWmoCondition(code: number): WmoCondition {
+export function getWmoCondition(code: number | null | undefined): WmoCondition {
+  if (code === null || code === undefined || isNaN(code)) {
+    return { text: 'Variabile / In aggiornamento', iconType: 'partlyCloudy' };
+  }
   switch (code) {
     case 0:
       return { text: 'Cielo Sereno', iconType: 'clear' };
@@ -61,7 +64,7 @@ export function getWmoCondition(code: number): WmoCondition {
     case 81:
       return { text: 'Rovesci Moderati', iconType: 'rain' };
     case 82:
-      return { text: 'Rovesci Intensi', iconType: 'rain' };
+      return { text: 'Rovesci Intensi / Nubifragio', iconType: 'rain' };
     case 85:
     case 86:
       return { text: 'Rovesci di Neve', iconType: 'snow' };
@@ -71,7 +74,7 @@ export function getWmoCondition(code: number): WmoCondition {
     case 99:
       return { text: 'Temporale con Grandine', iconType: 'thunderstorm' };
     default:
-      return { text: 'Variabile', iconType: 'partlyCloudy' };
+      return { text: 'Variabile / In aggiornamento', iconType: 'partlyCloudy' };
   }
 }
 
