@@ -895,6 +895,88 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
   const renderSlimAlertBanner = () => {
     const primaryAlert = allActiveAlerts.length > 0 ? allActiveAlerts[0] : null;
 
+    const dpc = snapshot.dpcAlert;
+    const isDpcUnavailable = !dpc || dpc.isUnavailable;
+
+    if (!primaryAlert && dpc && !dpc.isUnavailable && dpc.isCritical) {
+      return (
+        <div
+          onClick={() => {
+            if (onNavigateToBulletin) {
+              window.location.hash = '#tab=bulletin&section=allerte-meteo';
+              onNavigateToBulletin();
+            } else if (onOpenAlertsModal) {
+              onOpenAlertsModal();
+            }
+          }}
+          className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-4.5 sm:px-6 py-3.5 sm:py-4 rounded-2xl bg-yellow-950/80 border border-yellow-500/65 text-yellow-100 backdrop-blur-xl shadow-xl transition-all hover:bg-yellow-950/95 cursor-pointer group"
+          title="Clicca per aprire il dettaglio delle allerte nel Bollettino Presila"
+        >
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <span className="w-3 h-3 rounded-full bg-yellow-400 animate-pulse shrink-0 mt-1 sm:mt-0 ring-4 ring-white/10" />
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-extrabold text-sm sm:text-base tracking-tight text-white">
+                  ⚠️ {dpc.estimatedByModel ? 'Allerta Gialla stimata da modello' : dpc.bulletinNumber}
+                </span>
+                <span className="text-[10px] sm:text-[11px] font-mono px-2 py-0.5 rounded-full border font-bold bg-yellow-500/30 text-yellow-200 border-yellow-500/50">
+                  ALLERTA {dpc.level}
+                </span>
+              </div>
+              <p className="text-xs text-neutral-200 line-clamp-2 leading-snug">{dpc.riskType}</p>
+              <p className="text-[11px] font-medium opacity-90 text-neutral-300">
+                Fonte: <strong>{dpc.source}</strong> · Fascia: <strong>Presila Cosentina (Cala 2)</strong>
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 self-end md:self-auto pt-1 md:pt-0">
+            <span className="text-xs text-yellow-300 group-hover:translate-x-0.5 transition-transform hidden sm:inline font-bold">
+              Dettagli ➔
+            </span>
+          </div>
+        </div>
+      );
+    }
+
+    if (!primaryAlert && isDpcUnavailable) {
+      return (
+        <div
+          onClick={() => {
+            if (onNavigateToBulletin) {
+              window.location.hash = '#tab=bulletin&section=allerte-meteo';
+              onNavigateToBulletin();
+            } else if (onOpenAlertsModal) {
+              onOpenAlertsModal();
+            }
+          }}
+          className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-4.5 sm:px-6 py-3.5 sm:py-4 rounded-2xl bg-slate-900/80 border border-slate-600/50 text-neutral-100 backdrop-blur-xl shadow-lg transition-all hover:bg-slate-800/80 cursor-pointer group"
+          title="Stato allerta non disponibile. Clicca per verificare nel Bollettino Presila"
+        >
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <span className="w-3 h-3 rounded-full bg-slate-400 shrink-0 mt-1 sm:mt-0 ring-4 ring-slate-500/20" />
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-extrabold text-sm sm:text-base text-slate-200 tracking-tight">
+                  Stato allerta non disponibile
+                </span>
+                <span className="text-[10px] sm:text-[11px] font-mono font-bold text-slate-300 bg-slate-500/20 px-2 py-0.5 rounded-full border border-slate-500/35">
+                  SINCRONIZZAZIONE
+                </span>
+              </div>
+              <p className="text-xs text-neutral-400 font-medium leading-snug">
+                Impossibile recuperare il bollettino ufficiale Protezione Civile / ARPACAL Calabria o i parametri del modello locale.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 self-end md:self-auto pt-1 md:pt-0">
+            <span className="text-xs text-slate-300 group-hover:translate-x-0.5 transition-transform hidden sm:inline font-bold">
+              Dettagli ➔
+            </span>
+          </div>
+        </div>
+      );
+    }
+
     if (!primaryAlert) {
       return (
         <div
@@ -907,27 +989,27 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
             }
           }}
           className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-4.5 sm:px-6 py-3.5 sm:py-4 rounded-2xl bg-emerald-950/50 border border-emerald-500/40 text-neutral-100 backdrop-blur-xl shadow-lg transition-all hover:bg-emerald-950/70 hover:border-emerald-400/60 cursor-pointer group"
-          title="Nessuna allerta meteo in corso. Clicca per consultare il Bollettino Presila o il centro notifiche"
+          title="Clicca per consultare il Bollettino Presila o il centro notifiche"
         >
           <div className="flex items-start sm:items-center gap-3 min-w-0">
             <span className="w-3 h-3 rounded-full bg-emerald-400 shrink-0 mt-1 sm:mt-0 ring-4 ring-emerald-500/20" />
             <div className="space-y-0.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-extrabold text-sm sm:text-base text-emerald-300 tracking-tight">
-                  Nessuna allerta meteo in corso
+                  {dpc!.riskType}
                 </span>
                 <span className="text-[10px] sm:text-[11px] font-mono font-bold text-emerald-400 bg-emerald-500/20 px-2 py-0.5 rounded-full border border-emerald-500/35">
-                  LIVE ORDINARIO
+                  {dpc!.estimatedByModel ? 'STIMA MODELLO' : 'LIVE UFFICIALE'}
                 </span>
               </div>
               <p className="text-xs text-neutral-300 font-medium leading-snug">
-                Fonte: <strong className="text-emerald-200">Protezione Civile della Regione Calabria</strong> · Fascia di interesse: <strong className="text-white">Presila Cosentina (Cala 2)</strong>
+                Fonte: <strong className="text-emerald-200">{dpc!.source}</strong> · Fascia: <strong className="text-white">Presila Cosentina (Cala 2)</strong>
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0 self-end md:self-auto pt-1 md:pt-0">
             <span className="text-[11px] sm:text-xs font-mono font-bold text-emerald-300 bg-emerald-500/20 px-3 py-1 rounded-full border border-emerald-500/40 shadow-sm">
-              STATO VERDE · NESSUNA CRITICITÀ
+              STATO {dpc!.level}
             </span>
             <span className="text-xs text-emerald-400 group-hover:translate-x-0.5 transition-transform hidden sm:inline font-bold">
               Dettagli ➔

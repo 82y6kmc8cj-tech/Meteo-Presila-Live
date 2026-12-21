@@ -1809,7 +1809,8 @@ export function getLineameteoDailyRecordsForMonth(
   month: number,
   stationId: string = '2610'
 ): LineameteoDailyEntry[] {
-  const isCasole = stationId.toUpperCase().includes('CASAL') || stationId.toUpperCase().includes('3124') || stationId.toUpperCase().includes('CASOLE');
+  const norm = String(stationId || '').toUpperCase();
+  const isCasole = norm.includes('CASAL') || norm.includes('3124') || norm.includes('2716') || norm.includes('CASOLE');
   if (isCasole) {
     if (year === 2026 && month === 12) {
       return CASOLE_DICEMBRE_2026_DAILY;

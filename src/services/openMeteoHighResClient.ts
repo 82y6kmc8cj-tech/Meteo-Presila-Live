@@ -149,11 +149,7 @@ export async function fetchOpenMeteoHighRes(
 
       const res = await fetch(url.toString(), {
         signal: options.signal,
-        cache: 'no-store',
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Pragma': 'no-cache'
-        }
+        cache: 'no-store'
       });
 
       if (res.ok) {
@@ -212,11 +208,7 @@ export async function fetchOpenMeteoHighRes(
 
     const res = await fetch(url.toString(), {
       signal: options.signal,
-      cache: 'no-store',
-      headers: {
-        'Cache-Control': 'no-cache, no-store, must-revalidate',
-        'Pragma': 'no-cache'
-      }
+      cache: 'no-store'
     });
     if (res.ok) {
       const data = await res.json();

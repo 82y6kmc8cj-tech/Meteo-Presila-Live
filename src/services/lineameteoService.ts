@@ -140,7 +140,7 @@ export async function fetchLineameteoData(force = false): Promise<LineameteoApiR
     const res = await fetch(`/api/lineameteo/station?_t=${Date.now()}${force ? '&force=true' : ''}`, {
       cache: 'no-store'
     });
-    if (res.ok) {
+    if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
       const data = await res.json();
       return data;
     }
@@ -333,12 +333,13 @@ export async function fetchLineameteoDailyArchive(
   let apiRecords: LineameteoDailyEntry[] = [];
   let scrapedRecords: LineameteoDailyEntry[] = [];
 
-  // 1. Prova endpoint locale Express /api/lineameteo/daily (funziona con server.ts attivo in dev/produzione full-stack)
+  // 1. Prova endpoint locale Express /api/lineameteo/daily (solo se risponde JSON reale, non HTML su Cloudflare Pages)
   try {
     const res = await fetch(
-      `/api/lineameteo/daily?stationId=${encodeURIComponent(displayStationId)}&year=${year}&month=${month}&_t=${Date.now()}`
+      `/api/lineameteo/daily?stationId=${encodeURIComponent(displayStationId)}&year=${year}&month=${month}&_t=${Date.now()}`,
+      { cache: 'no-store' }
     );
-    if (res.ok) {
+    if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
       const json = await res.json();
       if (Array.isArray(json.data) && json.data.length > 0) {
         apiRecords = json.data.filter((d: LineameteoDailyEntry) => d.date <= maxDate && d.year === year && d.month === month);
@@ -383,6 +384,72 @@ export async function fetchLineameteoDailyArchive(
     if (wuRecords.length > 0) {
       // WU riempie esclusivamente i giorni mancanti senza sovrascrivere i record ufficiali già consolidati
       workingRecords = mergeDailyRecords(wuRecords, workingRecords);
+    }
+  }
+
+  // 4. Fallback di continuità Open-Meteo per Casole Bruzio (39.28, 16.34) su hosting statico
+  // senza header Cache-Control qualora LineaMeteo non fornisca i dati pluviometrici mensili osservati.
+  if (isCasole) {
+    const existingDates = new Set(workingRecords.map(d => d.date));
+    const currentObservedSum = workingRecords.reduce((s, d) => s + (d.precipTotal || 0), 0);
+    const needsContinuity =
+      workingRecords.length === 0 ||
+      !hasYesterday ||
+      (apiRecords.length === 0 && scrapedRecords.length === 0 && currentObservedSum < 1.0);
+
+    if (needsContinuity) {
+      try {
+        const pastDays = Math.min(92, Math.max(7, new Date().getDate() + 2));
+        const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=39.28&longitude=16.34&daily=temperature_2m_min,temperature_2m_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max&past_days=${pastDays}&forecast_days=1&timezone=Europe%2FRome&_t=${Date.now()}`;
+        const omRes = await fetch(omUrl, { cache: 'no-store' });
+        if (omRes.ok) {
+          const omJson = await omRes.json();
+          const d = omJson?.daily;
+          if (d && Array.isArray(d.time)) {
+            const omRecords: LineameteoDailyEntry[] = [];
+            d.time.forEach((dateStr: string, idx: number) => {
+              const parts = dateStr.split('-').map(Number);
+              if (parts.length !== 3) return;
+              const [ry, rm, rd] = parts;
+              if (ry !== year || rm !== month || dateStr > maxDate) return;
+              const rainVal = Number((d.precipitation_sum?.[idx] ?? 0).toFixed(1));
+              const tMin = Number((d.temperature_2m_min?.[idx] ?? 0).toFixed(1));
+              const tMax = Number((d.temperature_2m_max?.[idx] ?? 0).toFixed(1));
+              const wSpeed = Number((d.wind_speed_10m_max?.[idx] ?? 0).toFixed(1));
+              const wGust = Number((d.wind_gusts_10m_max?.[idx] ?? 0).toFixed(1));
+
+              if (!existingDates.has(dateStr)) {
+                omRecords.push({
+                  date: dateStr,
+                  year: ry,
+                  month: rm,
+                  day: rd,
+                  tempMin: tMin,
+                  tempMax: tMax,
+                  tempAvg: null,
+                  tempAvgMethod: 'not_available',
+                  tempAvgNote: 'Continuità pluviometrica Open-Meteo (39.28°N, 16.34°E)',
+                  humidityAvg: rainVal > 0 ? 85 : 70,
+                  pressureAvg: 1018.0,
+                  precipTotal: rainVal,
+                  windSpeedAvg: wSpeed,
+                  windGustMax: wGust,
+                  solarMax: 400,
+                  uvMax: 2,
+                  source: 'Open-Meteo Fallback (Casole Bruzio 39.28, 16.34)',
+                  stationId: '3124',
+                  stationName: 'Casole Bruzio (671m)'
+                });
+              }
+            });
+            if (omRecords.length > 0) {
+              workingRecords = mergeDailyRecords(omRecords, workingRecords);
+            }
+          }
+        }
+      } catch (omErr: any) {
+        console.warn('[LineaMeteo] Fallback continuità Open-Meteo Casole Bruzio fallito:', omErr?.message || omErr);
+      }
     }
   }
 

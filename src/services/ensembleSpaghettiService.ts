@@ -114,8 +114,9 @@ export function calculateCurrentModelRun(model: 'gfs' | 'ecmwf'): {
 export async function fetchSpaghettiEnsemble(model: 'gfs' | 'ecmwf' = 'gfs', force = false): Promise<EnsembleSpaghettiResponse> {
   try {
     const url = `/api/spaghetti/ensemble?model=${model}${force ? '&force=true&_t=' + Date.now() : ''}`;
-    const res = await fetch(url);
-    if (res.ok) {
+    const res = await fetch(url, { cache: 'no-store' });
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
       return await res.json();
     }
   } catch (err) {

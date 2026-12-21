@@ -54,7 +54,8 @@ export async function fetchIntelligenceFeed(
   try {
     const res = await fetch('/api/intelligence-feed/scan', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' },
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         scanTimestamp: new Date().toISOString(),
         force: forceFresh,
@@ -80,10 +81,9 @@ export async function fetchIntelligenceFeed(
     try {
       const url = `/api/intelligence-feed?_t=${Date.now()}&timestamp=${Date.now()}${forceFresh ? '&force=true' : ''}`;
       const resGet = await fetch(url, {
-        cache: 'no-store',
-        headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' }
+        cache: 'no-store'
       });
-      if (resGet.ok) {
+      if (resGet.ok && (resGet.headers.get('content-type') || '').includes('application/json')) {
         const data = await resGet.json();
         if (data && data.scanMetadata && Array.isArray(data.items)) {
           try {
@@ -128,7 +128,8 @@ export async function executeDailyWebIntelligenceScan(
   try {
     const res = await fetch('/api/intelligence-feed/scan', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' },
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         scanTimestamp: new Date().toISOString(),
         force: true,

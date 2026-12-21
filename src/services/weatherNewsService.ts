@@ -39,10 +39,9 @@ export async function fetchExternalNews(force = false): Promise<ExternalNewsArti
   // 2. Chiamata al server proxy RSS /api/external-news
   try {
     const res = await fetch(`/api/external-news?force=${force ? 'true' : 'false'}&_t=${Date.now()}`, {
-      cache: 'no-store',
-      headers: { 'Cache-Control': 'no-cache' }
+      cache: 'no-store'
     });
-    if (res.ok) {
+    if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
         try {
@@ -84,10 +83,9 @@ export async function fetchExternalNews(force = false): Promise<ExternalNewsArti
 export async function fetchWeatherNews(): Promise<WeatherNewsItem[]> {
   try {
     const res = await fetch(`/api/weather-news?_t=${Date.now()}`, {
-      cache: 'no-store',
-      headers: { 'Cache-Control': 'no-cache' }
+      cache: 'no-store'
     });
-    if (res.ok) {
+    if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
         return data;

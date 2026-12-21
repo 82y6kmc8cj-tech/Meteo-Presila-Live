@@ -1500,7 +1500,7 @@ export const PresilaMorningBulletinView: React.FC<PresilaMorningBulletinViewProp
           </div>
         ) : (
           <div className="p-4 rounded-xl bg-neutral-950/60 border border-neutral-800 text-xs text-neutral-400">
-            Nessuna allerta meteo attiva. I parametri rimangono tutti entro le normali soglie di sicurezza.
+            {bulletin.weatherAlerts.riskEvaluationSummary || 'Stato allerta non disponibile.'}
           </div>
         )}
 

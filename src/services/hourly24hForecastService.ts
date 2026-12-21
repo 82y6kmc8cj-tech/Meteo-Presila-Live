@@ -240,7 +240,7 @@ export async function fetchStationRawHourlyForecast(
     }
   }
 
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${config.lat}&longitude=${config.lon}&elevation=${config.elevation}&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover&timezone=Europe%2FRome&forecast_days=3`;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${config.lat}&longitude=${config.lon}&elevation=${config.elevation}&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover&timezone=Europe%2FRome&forecast_days=3&_t=${Date.now()}`;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 9000);
@@ -248,7 +248,7 @@ export async function fetchStationRawHourlyForecast(
   try {
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: { Accept: 'application/json' }
+      cache: 'no-store'
     });
     clearTimeout(timeoutId);
 

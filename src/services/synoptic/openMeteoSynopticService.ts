@@ -467,16 +467,19 @@ export async function fetchOpenMeteoSynoptic(force = false): Promise<OpenMeteoSy
     console.warn('Avviso chiamata diretta Open-Meteo High-Res (provo proxy server):', directErr);
   }
 
-  // Tentativo 2: Fallback tramite proxy server interno (in browser)
-  if (!jsonResult && typeof window !== 'undefined') {
+  // Tentativo 2: Fallback diretto Open-Meteo senza header personalizzati (evita HTML di /api/synoptic/open-meteo su Cloudflare Pages)
+  if (!jsonResult) {
     try {
-      const proxyUrl = `/api/synoptic/open-meteo?force=true&timestamp=${now}&_t=${now}&nocache=1`;
-      const res = await fetch(proxyUrl, { cache: 'no-store' });
+      const directUrl = `https://api.open-meteo.com/v1/forecast?latitude=39.30&longitude=16.35&current=pressure_msl,surface_pressure,temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,precipitation,weather_code,cloud_cover&hourly=pressure_msl,temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_850hPa,geopotential_height_500hPa,temperature_500hPa,wind_speed_850hPa,wind_direction_850hPa,relative_humidity_850hPa,relative_humidity_700hPa,freezing_level_height,snowfall&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant&forecast_days=7&timezone=Europe%2FRome&_t=${now}`;
+      const res = await fetch(directUrl, { cache: 'no-store' });
       if (res.ok) {
-        jsonResult = await res.json();
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          jsonResult = await res.json();
+        }
       }
     } catch (err) {
-      console.warn('Avviso: proxy /api/synoptic/open-meteo non disponibile:', err);
+      console.warn('Avviso: fallback diretto Open-Meteo non disponibile:', err);
     }
   }
 

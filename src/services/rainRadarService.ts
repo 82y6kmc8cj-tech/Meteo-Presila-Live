@@ -98,11 +98,10 @@ export async function fetchRealTimeRainNowcast(force = false): Promise<RealTimeR
   
   try {
     const res = await fetch(url, {
-      cache: 'no-store',
-      headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache' }
+      cache: 'no-store'
     });
 
-    if (res.ok) {
+    if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
       const data: RealTimeRainNowcast = await res.json();
       return data;
     }

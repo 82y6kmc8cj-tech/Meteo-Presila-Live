@@ -102,14 +102,19 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose })
       const contatto = contact.trim();
       const orario = new Date().toLocaleString('it-IT');
 
+      const token = import.meta.env.VITE_TELEGRAM_BOT_TOKEN;
+      if (!token) {
+        throw new Error('Token Telegram non configurato (imposta VITE_TELEGRAM_BOT_TOKEN nelle variabili d\'ambiente).');
+      }
+
       const telegramPayload = {
         chat_id: '815007823',
-        text: `📩 *NUOVA SEGNALAZIONE METEO PRESEILA*\n\n🏷️ *Categoria:* ${categoria}\n📍 *Località:* ${localita}\n💬 *Messaggio:* ${messaggio}\n👤 *Contatto:* ${contatto || 'Non fornito'}\n⏰ *Ora:* ${orario}`,
+        text: `📩 *NUOVA SEGNALAZIONE METEO PRESILA*\n\n🏷️ *Categoria:* ${categoria}\n📍 *Località:* ${localita}\n💬 *Messaggio:* ${messaggio}\n👤 *Contatto:* ${contatto || 'Non fornito'}\n⏰ *Ora:* ${orario}`,
         parse_mode: 'Markdown'
       };
 
       const response = await fetch(
-        'https://api.telegram.org/bot9033977064:AAHs2PN12zu11-X4eX0bTj1mIef6xPLI1VY/sendMessage',
+        `https://api.telegram.org/bot${token}/sendMessage`,
         {
           method: 'POST',
           headers: {
@@ -124,21 +129,6 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose })
         console.error('Errore risposta Telegram API:', response.status, errorData);
         throw new Error(errorData.description || `Errore comunicazione Telegram (HTTP ${response.status})`);
       }
-
-      // Archiviazione secondaria non-bloccante sul server locale
-      try {
-        fetch('/api/feedback', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            category,
-            location: localita,
-            message: trimmedMsg,
-            contact: contatto || undefined,
-            clientTimestamp: new Date().toISOString()
-          })
-        }).catch(() => {});
-      } catch {}
 
       // Memorizza timestamp invio per antispam (1 invio ogni 3 minuti)
       try {

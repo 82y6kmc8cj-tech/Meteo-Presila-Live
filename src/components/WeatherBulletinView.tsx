@@ -437,75 +437,136 @@ export const WeatherBulletinView: React.FC<WeatherBulletinViewProps> = ({
       {/* AVVISI (SPOSTATI IN ALTO AL MODULO)                                       */}
       {/* ========================================================================= */}
       <div className="p-5 sm:p-6 rounded-3xl bg-neutral-900 border border-neutral-800 space-y-4 shadow-xl">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className={`w-5 h-5 ${
-              (morningBulletin?.weatherAlerts?.overallRiskTier ?? 'VERDE') === 'VERDE' && snapshot.alerts.length === 0
-                ? 'text-emerald-400'
-                : 'text-amber-400'
-            }`} />
-            <h3 className="text-base font-bold text-neutral-100">
-              Avvisi
-            </h3>
-          </div>
-          <span className={`text-xs font-bold px-2.5 py-1 rounded-xl border ${
-            (morningBulletin?.weatherAlerts?.overallRiskTier ?? 'VERDE') === 'VERDE' && snapshot.alerts.length === 0
-              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-              : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-          }`}>
-            Livello Generale: {morningBulletin?.weatherAlerts?.overallRiskTier || (snapshot.alerts.length > 0 ? 'GIALLO' : 'VERDE')}
-          </span>
-        </div>
+        {(() => {
+          const dpc = snapshot.dpcAlert;
+          const isDpcUnavailable = !dpc || dpc.isUnavailable;
+          const isDpcCritical = Boolean(dpc && !dpc.isUnavailable && dpc.isCritical);
+          const hasMorningAlerts = Boolean(morningBulletin?.weatherAlerts?.activeAlerts && morningBulletin.weatherAlerts.activeAlerts.length > 0);
+          const hasSnapshotAlerts = snapshot.alerts.length > 0;
+          const effectiveTier = isDpcCritical
+            ? dpc!.level
+            : hasMorningAlerts
+            ? morningBulletin!.weatherAlerts.overallRiskTier
+            : hasSnapshotAlerts
+            ? 'GIALLA'
+            : isDpcUnavailable
+            ? 'N/D'
+            : dpc!.level;
+          const isSafe = !isDpcUnavailable && !isDpcCritical && !hasMorningAlerts && !hasSnapshotAlerts;
 
-        {morningBulletin?.weatherAlerts?.activeAlerts && morningBulletin.weatherAlerts.activeAlerts.length > 0 ? (
-          <div className="space-y-2.5 text-xs">
-            {morningBulletin.weatherAlerts.activeAlerts.map(alert => (
-              <div
-                key={alert.id}
-                className="p-3.5 rounded-2xl bg-neutral-950 border border-amber-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-base">{alert.icon}</span>
-                    <span className="font-bold text-amber-300">{alert.title}</span>
-                    <span className="text-[10px] text-neutral-500">· {alert.timeWindow}</span>
+          return (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className={`w-5 h-5 ${
+                    isSafe
+                      ? 'text-emerald-400'
+                      : isDpcUnavailable && !hasMorningAlerts && !hasSnapshotAlerts
+                      ? 'text-slate-400'
+                      : 'text-amber-400'
+                  }`} />
+                  <h3 className="text-base font-bold text-neutral-100">
+                    Avvisi
+                  </h3>
+                </div>
+                <span className={`text-xs font-bold px-2.5 py-1 rounded-xl border ${
+                  isSafe
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                    : isDpcUnavailable && !hasMorningAlerts && !hasSnapshotAlerts
+                    ? 'bg-slate-500/20 text-slate-300 border-slate-500/40'
+                    : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                }`}>
+                  Livello Generale: {effectiveTier}
+                </span>
+              </div>
+
+              {isDpcCritical && dpc && (
+                <div className="p-3.5 rounded-2xl bg-neutral-950 border border-amber-500/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-base">⚠️</span>
+                      <span className="font-bold text-amber-300">
+                        {dpc.estimatedByModel ? 'Allerta Gialla stimata da modello' : `Allerta ${dpc.level} — ${dpc.bulletinNumber}`}
+                      </span>
+                      <span className="text-[10px] text-neutral-400">· {dpc.validity}</span>
+                    </div>
+                    <p className="text-neutral-200 text-[11px] leading-relaxed">{dpc.riskType}</p>
+                    {dpc.modelMetricsSummary && (
+                      <p className="text-[10px] text-amber-200/80 font-mono">{dpc.modelMetricsSummary}</p>
+                    )}
+                    <p className="text-[10px] text-neutral-500 font-mono">Fonte: {dpc.source}</p>
                   </div>
-                  <p className="text-neutral-300 text-[11px] leading-relaxed">
-                    {alert.riskInterpretation}
-                  </p>
-                  <p className="text-[10px] text-neutral-500 font-mono">
-                    Soglia: {alert.thresholdExceeded}
-                  </p>
+                  <div className="shrink-0 text-left sm:text-right">
+                    <span className="text-[11px] font-mono font-bold text-amber-400 block">
+                      Cala 1: {dpc.targetZones.cala1.maxLevel} · Cala 2: {dpc.targetZones.cala2.maxLevel}
+                    </span>
+                    <span className="text-[10px] text-neutral-400">Presila Cosentina</span>
+                  </div>
                 </div>
+              )}
 
-                <div className="shrink-0 text-left sm:text-right">
-                  <span className="text-[11px] font-mono font-bold text-amber-400 block">
-                    {alert.forecastValue}
-                  </span>
-                  <span className="text-[10px] text-neutral-400">
-                    Aree: {alert.affectedLocations.join(', ')}
-                  </span>
+              {hasMorningAlerts ? (
+                <div className="space-y-2.5 text-xs">
+                  {morningBulletin!.weatherAlerts.activeAlerts.map(alert => (
+                    <div
+                      key={alert.id}
+                      className="p-3.5 rounded-2xl bg-neutral-950 border border-amber-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-base">{alert.icon}</span>
+                          <span className="font-bold text-amber-300">{alert.title}</span>
+                          <span className="text-[10px] text-neutral-500">· {alert.timeWindow}</span>
+                        </div>
+                        <p className="text-neutral-300 text-[11px] leading-relaxed">
+                          {alert.riskInterpretation}
+                        </p>
+                        <p className="text-[10px] text-neutral-500 font-mono">
+                          Soglia: {alert.thresholdExceeded}
+                        </p>
+                      </div>
+
+                      <div className="shrink-0 text-left sm:text-right">
+                        <span className="text-[11px] font-mono font-bold text-amber-400 block">
+                          {alert.forecastValue}
+                        </span>
+                        <span className="text-[10px] text-neutral-400">
+                          Aree: {alert.affectedLocations.join(', ')}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
-            ))}
-          </div>
-        ) : snapshot.alerts.length > 0 ? (
-          <div className="space-y-2.5 text-xs">
-            {snapshot.alerts.map((al, idx) => (
-              <div key={idx} className="p-3.5 rounded-2xl bg-neutral-950 border border-amber-800/40 space-y-1">
-                <div className="flex items-center gap-2 font-bold text-amber-300">
-                  <AlertTriangle className="w-4 h-4 text-amber-400" />
-                  <span>{al.event || al.headline || 'Avviso'}</span>
+              ) : hasSnapshotAlerts ? (
+                <div className="space-y-2.5 text-xs">
+                  {snapshot.alerts.map((al, idx) => (
+                    <div key={idx} className="p-3.5 rounded-2xl bg-neutral-950 border border-amber-800/40 space-y-1">
+                      <div className="flex items-center gap-2 font-bold text-amber-300">
+                        <AlertTriangle className="w-4 h-4 text-amber-400" />
+                        <span>{al.event || al.headline || al.title || 'Avviso'}</span>
+                      </div>
+                      <p className="text-neutral-300 text-[11px]">{al.description || al.shortDescription}</p>
+                    </div>
+                  ))}
                 </div>
-                <p className="text-neutral-300 text-[11px]">{al.description}</p>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="p-3.5 rounded-2xl bg-neutral-950/60 border border-neutral-800 text-xs text-neutral-400">
-            Nessun avviso meteo attivo. Tutti i parametri per Celico e Casole Bruzio rientrano nelle normali soglie di sicurezza.
-          </div>
-        )}
+              ) : !isDpcCritical && (
+                isDpcUnavailable ? (
+                  <div className="p-3.5 rounded-2xl bg-neutral-950/60 border border-slate-700/60 text-xs text-slate-300">
+                    Stato allerta non disponibile: impossibile raggiungere il bollettino ufficiale Protezione Civile / ARPACAL Calabria e i modelli numerici locali.
+                  </div>
+                ) : (
+                  <div className="p-3.5 rounded-2xl bg-neutral-950/60 border border-emerald-800/40 text-xs text-emerald-200 space-y-1">
+                    <p>{dpc!.riskType}</p>
+                    {dpc!.modelMetricsSummary && (
+                      <p className="text-[10px] text-neutral-400 font-mono">{dpc!.modelMetricsSummary}</p>
+                    )}
+                    <p className="text-[10px] text-neutral-500 font-mono">Fonte: {dpc!.source} · {dpc!.validity}</p>
+                  </div>
+                )
+              )}
+            </>
+          );
+        })()}
       </div>
 
       {/* ========================================================================= */}

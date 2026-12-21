@@ -199,7 +199,6 @@ export async function fetchWeathercloudCelicoData(force = false): Promise<PwsObs
     const url = `/api/weathercloud/celico?${force ? 'force=true&' : ''}_t=${now}`;
     const res = await fetch(url, {
       cache: 'no-store',
-      headers: { 'Cache-Control': 'no-cache' },
       signal: AbortSignal.timeout(3500)
     });
     if (res.ok && res.status !== 204) {
@@ -310,8 +309,7 @@ export async function fetchPwsCurrentData(stationId: string, force = false): Pro
 
     const res = await fetch(url, {
       signal: controller.signal,
-      cache: 'no-store',
-      headers: { 'Cache-Control': 'no-cache' }
+      cache: 'no-store'
     });
     clearTimeout(timeoutId);
 
