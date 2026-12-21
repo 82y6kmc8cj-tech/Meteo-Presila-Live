@@ -33,7 +33,9 @@ export const CASOLE_STATION_CONFIG: StationConfig = {
   location: 'Casali del Manco (CS), Calabria',
   elevationMeters: 671,
   latitude: 39.2886,
-  longitude: 16.3361
+  longitude: 16.3361,
+  lineameteoId: '2716',
+  lineameteoUrl: 'https://www.lineameteo.it/stazioni.php?id=2716'
 };
 
 export const STATIONS = [CELICO_STATION_CONFIG, CASOLE_STATION_CONFIG];

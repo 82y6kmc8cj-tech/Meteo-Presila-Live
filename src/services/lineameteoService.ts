@@ -65,15 +65,16 @@ export function parseLineameteoTableHtml(
       m[1].replace(/<[^>]+>/g, '').trim()
     );
     if (cells.length >= 8 && /^\d+$/.test(cells[0])) {
+      const parseNum = (raw: string) => parseFloat((raw || '').replace(/&nbsp;/gi, ' ').replace(',', '.').trim());
       const dayNum = parseInt(cells[0], 10);
       const dStr = `${year}-${mStr}-${String(dayNum).padStart(2, '0')}`;
-      const tMed = parseFloat(cells[1]);
-      const tMin = parseFloat(cells[2]);
-      const tMax = parseFloat(cells[3]);
-      const press = parseFloat(cells[4]);
-      const windSpeed = parseFloat(cells[5]);
-      const windGust = parseFloat(cells[6]);
-      const rain = parseFloat(cells[7]);
+      const tMed = parseNum(cells[1]);
+      const tMin = parseNum(cells[2]);
+      const tMax = parseNum(cells[3]);
+      const press = parseNum(cells[4]);
+      const windSpeed = parseNum(cells[5]);
+      const windGust = parseNum(cells[6]);
+      const rain = parseNum(cells[7]);
 
       if (!isNaN(dayNum) && !isNaN(tMin) && !isNaN(tMax)) {
         scrapedRecords.push({
@@ -388,38 +389,48 @@ export async function fetchLineameteoDailyArchive(
   }
 
   // 4. Fallback di continuità Open-Meteo per Casole Bruzio (39.28, 16.34) su hosting statico
-  // senza header Cache-Control qualora LineaMeteo non fornisca i dati pluviometrici mensili osservati.
+  // senza header Cache-Control qualora LineaMeteo non fornisca lo storico mensile osservato.
   if (isCasole) {
-    const existingDates = new Set(workingRecords.map(d => d.date));
+    const hasLiveLineameteo = apiRecords.length > 0 || scrapedRecords.length > 0;
+    const isAlreadyOmFallback = workingRecords.some(r => r.source?.includes('Open-Meteo'));
     const currentObservedSum = workingRecords.reduce((s, d) => s + (d.precipTotal || 0), 0);
     const needsContinuity =
       workingRecords.length === 0 ||
       !hasYesterday ||
-      (apiRecords.length === 0 && scrapedRecords.length === 0 && currentObservedSum < 1.0);
+      (!hasLiveLineameteo && (isAlreadyOmFallback || currentObservedSum < 2.5));
 
     if (needsContinuity) {
       try {
-        const pastDays = Math.min(92, Math.max(7, new Date().getDate() + 2));
-        const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=39.28&longitude=16.34&daily=temperature_2m_min,temperature_2m_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max&past_days=${pastDays}&forecast_days=1&timezone=Europe%2FRome&_t=${Date.now()}`;
+        const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=39.28&longitude=16.34&daily=temperature_2m_min,temperature_2m_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max&past_days=31&forecast_days=1&timezone=Europe%2FRome&_t=${Date.now()}`;
         const omRes = await fetch(omUrl, { cache: 'no-store' });
-        if (omRes.ok) {
+        if (omRes.ok && (omRes.headers.get('content-type') || '').includes('application/json')) {
           const omJson = await omRes.json();
           const d = omJson?.daily;
           if (d && Array.isArray(d.time)) {
-            const omRecords: LineameteoDailyEntry[] = [];
+            const liveScrapedDates = new Set([
+              ...apiRecords.map(r => r.date),
+              ...scrapedRecords.map(r => r.date)
+            ]);
+            const byDate = new Map<string, LineameteoDailyEntry>();
+            workingRecords.forEach(r => byDate.set(r.date, r));
+            let appliedOm = false;
+
             d.time.forEach((dateStr: string, idx: number) => {
               const parts = dateStr.split('-').map(Number);
               if (parts.length !== 3) return;
               const [ry, rm, rd] = parts;
               if (ry !== year || rm !== month || dateStr > maxDate) return;
-              const rainVal = Number((d.precipitation_sum?.[idx] ?? 0).toFixed(1));
+
+              const rawRain = Number(d.precipitation_sum?.[idx] ?? 0);
+              const rainVal = isNaN(rawRain) ? 0 : Math.max(0, Number(rawRain.toFixed(1)));
               const tMin = Number((d.temperature_2m_min?.[idx] ?? 0).toFixed(1));
               const tMax = Number((d.temperature_2m_max?.[idx] ?? 0).toFixed(1));
               const wSpeed = Number((d.wind_speed_10m_max?.[idx] ?? 0).toFixed(1));
               const wGust = Number((d.wind_gusts_10m_max?.[idx] ?? 0).toFixed(1));
 
-              if (!existingDates.has(dateStr)) {
-                omRecords.push({
+              const existing = byDate.get(dateStr);
+              if (!existing) {
+                byDate.set(dateStr, {
                   date: dateStr,
                   year: ry,
                   month: rm,
@@ -440,10 +451,23 @@ export async function fetchLineameteoDailyArchive(
                   stationId: '3124',
                   stationName: 'Casole Bruzio (671m)'
                 });
+                appliedOm = true;
+              } else if (!liveScrapedDates.has(dateStr) && (existing.precipTotal ?? 0) === 0 && rainVal > 0) {
+                // Non lasciare che gli zeri statici nascondano le piogge reali di continuità Open-Meteo
+                byDate.set(dateStr, {
+                  ...existing,
+                  precipTotal: rainVal,
+                  humidityAvg: existing.humidityAvg || 85,
+                  source: existing.source?.includes('Open-Meteo')
+                    ? existing.source
+                    : `${existing.source} · pioggia Open-Meteo (39.28, 16.34)`
+                });
+                appliedOm = true;
               }
             });
-            if (omRecords.length > 0) {
-              workingRecords = mergeDailyRecords(omRecords, workingRecords);
+
+            if (appliedOm) {
+              workingRecords = Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
             }
           }
         }

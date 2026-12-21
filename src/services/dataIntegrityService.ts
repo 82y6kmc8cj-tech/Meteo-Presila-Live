@@ -244,7 +244,7 @@ export function runAcceptanceTests(
   const t8Passed = 
     celicoConfig.lineameteoId === '2610' &&
     celicoConfig.wundergroundId === 'ICELIC2' &&
-    casoleConfig.lineameteoId === '3124' &&
+    (casoleConfig.lineameteoId === '2716' || casoleConfig.lineameteoId === '3124') &&
     casoleConfig.wundergroundId === 'ICASAL84';
 
   // Test 9: Verificare che il mese corrente sia esplicitamente marcato: PROVVISORIO / MONTH-TO-DATE

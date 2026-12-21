@@ -136,10 +136,12 @@ export const PresilaRainfallAnalysisView: React.FC<PresilaRainfallAnalysisViewPr
 
     // Continuità pluviometrica Open-Meteo per Casole Bruzio (latitude=39.28, longitude=16.34)
     // SENZA header Cache-Control per compatibilità CORS su Cloudflare Pages
-    const pastDays = Math.min(92, Math.max(7, currentDay + 2));
-    const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=39.28&longitude=16.34&daily=precipitation_sum&past_days=${pastDays}&forecast_days=1&timezone=Europe%2FRome&_t=${Date.now()}`;
+    const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=39.28&longitude=16.34&daily=precipitation_sum&past_days=31&forecast_days=1&timezone=Europe%2FRome&_t=${Date.now()}`;
     fetch(omUrl, { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : null))
+      .then(r => {
+        if (!r.ok || !(r.headers.get('content-type') || '').includes('application/json')) return null;
+        return r.json();
+      })
       .then(json => {
         if (!active || !json?.daily?.time) return;
         const map: Record<number, number> = {};
@@ -237,12 +239,13 @@ export const PresilaRainfallAnalysisView: React.FC<PresilaRainfallAnalysisViewPr
       r => r.year === currentYear && r.month === currentMonth && r.date <= yesterdayIso
     );
 
-    let usedCasoleFallback = false;
+    const hasCasoleOmSource = officialCasoleRecords.some(r => r.source?.includes('Open-Meteo'));
+    let usedCasoleFallback = hasCasoleOmSource;
     const rawCasoleObsSum = officialCasoleRecords.reduce((s, r) => s + (r.precipTotal || 0), 0);
     const rawCelicoObsSum = officialCelicoRecords.reduce((s, r) => s + (r.precipTotal || 0), 0);
     const shouldAllowOmContinuity =
       Object.keys(casoleOmFallbackMap).length > 0 &&
-      (officialCasoleRecords.length === 0 || (rawCasoleObsSum < 1.0 && rawCelicoObsSum >= 2.0));
+      (officialCasoleRecords.length === 0 || hasCasoleOmSource || (rawCasoleObsSum < 1.0 && rawCelicoObsSum >= 2.0));
 
     for (let d = 1; d <= daysCount; d++) {
       let cMm = 0.0;
