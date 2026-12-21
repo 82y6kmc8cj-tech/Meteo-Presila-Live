@@ -134,29 +134,33 @@ export const PresilaRainfallAnalysisView: React.FC<PresilaRainfallAnalysisViewPr
       }
     });
 
-    // Continuità pluviometrica Open-Meteo per Casole Bruzio (latitude=39.28, longitude=16.34)
-    // SENZA header Cache-Control per compatibilità CORS su Cloudflare Pages
-    const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=39.28&longitude=16.34&daily=precipitation_sum&past_days=31&forecast_days=1&timezone=Europe%2FRome&_t=${Date.now()}`;
-    fetch(omUrl, { cache: 'no-store' })
-      .then(r => {
-        if (!r.ok || !(r.headers.get('content-type') || '').includes('application/json')) return null;
-        return r.json();
-      })
-      .then(json => {
-        if (!active || !json?.daily?.time) return;
-        const map: Record<number, number> = {};
-        json.daily.time.forEach((dStr: string, idx: number) => {
-          const [ry, rm, rd] = dStr.split('-').map(Number);
-          if (ry === currentYear && rm === currentMonth && rd <= currentDay) {
-            const val = Number(json.daily.precipitation_sum?.[idx] ?? 0);
-            map[rd] = isNaN(val) ? 0 : Math.max(0, Number(val.toFixed(2)));
-          }
+    // Continuità pluviometrica storica Open-Meteo ERA5 per Casole Bruzio (soli giorni passati consolidati <= ieri)
+    // Usa archive-api.open-meteo.com (NON /v1/forecast?past_days=31 che sottostima le piogge passate).
+    if (yesterdayIso >= `${currentYear}-${String(currentMonth).padStart(2, '0')}-01`) {
+      const mStr = String(currentMonth).padStart(2, '0');
+      const startDate = `${currentYear}-${mStr}-01`;
+      const omUrl = `https://archive-api.open-meteo.com/v1/archive?latitude=39.2886&longitude=16.3361&start_date=${startDate}&end_date=${yesterdayIso}&daily=precipitation_sum&timezone=Europe%2FRome&_t=${Date.now()}`;
+      fetch(omUrl, { cache: 'no-store' })
+        .then(r => {
+          if (!r.ok || !(r.headers.get('content-type') || '').includes('application/json')) return null;
+          return r.json();
+        })
+        .then(json => {
+          if (!active || !json?.daily?.time) return;
+          const map: Record<number, number> = {};
+          json.daily.time.forEach((dStr: string, idx: number) => {
+            const [ry, rm, rd] = dStr.split('-').map(Number);
+            if (ry === currentYear && rm === currentMonth && rd < currentDay) {
+              const val = Number(json.daily.precipitation_sum?.[idx] ?? 0);
+              map[rd] = isNaN(val) ? 0 : Math.max(0, Number(val.toFixed(2)));
+            }
+          });
+          setCasoleOmFallbackMap(map);
+        })
+        .catch(err => {
+          console.warn('[PresilaRainfall] Fallback storico ERA5 Casole Bruzio non disponibile:', err?.message || err);
         });
-        setCasoleOmFallbackMap(map);
-      })
-      .catch(err => {
-        console.warn('[PresilaRainfall] Fallback Open-Meteo Casole Bruzio non disponibile:', err?.message || err);
-      });
+    }
 
     return () => {
       active = false;
@@ -221,7 +225,7 @@ export const PresilaRainfallAnalysisView: React.FC<PresilaRainfallAnalysisViewPr
     const nov2026CelicoBaseline = [0, 6.6, 26.7, 0.3, 0.0, 0.0, 2.5, 5.1, 0.5, 0.0, 1.0];
     const nov2026CasoleBaseline = [0, 8.6, 31.2, 0.0, 0.3, 0.0, 0.8, 9.9, 0.3, 0.0, 1.0];
     const dec2026CelicoBaseline = [0, 0.8, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.1, 1.5, 11.7, 6.1, 0.0, 0.0, 0.0];
-    const dec2026CasoleBaseline = [0, 0.0, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    const dec2026CasoleBaseline = [0, 0.8, 0.3, 0.3, 0.0, 0.0, 0.0, 0.0, 0.3, 2.3, 1.0, 9.9, 3.8, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
 
     const officialCelicoRecords = [
       ...officialCelicoArchive,
@@ -265,14 +269,9 @@ export const PresilaRainfallAnalysisView: React.FC<PresilaRainfallAnalysisViewPr
       } catch {}
 
       if (d === currentDay) {
-        // Regola incrementale odierna: Math.max(valore_esistente, valore_nuovo_api)
+        // Regola incrementale odierna: solo dati reali osservati live (mai previsioni future)
         cMm = Math.max(savedCelico, celicoTodayPrecip);
         kMm = Math.max(savedCasole, casoleTodayPrecip);
-        if (kMm === 0 && shouldAllowOmContinuity && (casoleOmFallbackMap[d] ?? 0) > 0) {
-          kMm = casoleOmFallbackMap[d];
-          dayUsedOmFallback = true;
-          usedCasoleFallback = true;
-        }
       } else {
         const officialCelicoRain = officialCelicoRecords
           .filter(r => r.day === d)
