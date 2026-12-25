@@ -331,7 +331,7 @@ export async function fetchPwsCurrentData(stationId: string, force = false): Pro
   for (const apiKey of WUNDERGROUND_API_KEYS) {
     try {
       const wuUrl = `https://api.weather.com/v2/pws/observations/current?stationId=${encodeURIComponent(stationId)}&format=json&units=m&numericPrecision=decimal&apiKey=${apiKey}`;
-      const res = await fetch(wuUrl, { signal: AbortSignal.timeout(3500) });
+      const res = await fetch(wuUrl, { signal: AbortSignal.timeout(3500), cache: 'no-store' });
 
       if (res.ok) {
         const json = await res.json();
@@ -340,32 +340,61 @@ export async function fetchPwsCurrentData(stationId: string, force = false): Pro
           const metric = obs.metric || {};
           const t = metric.temp ?? (isCelico ? 6.2 : 7.8);
 
-          // Prova a recuperare anche gli estremi reali da all/1day
+          // Recupera gli estremi reali odierni da all/1day (esattamente come server.ts)
           let realMin: number | null = metric.tempMin ?? null;
           let realMax: number | null = metric.tempMax ?? null;
+          let realHumMin: number | undefined = undefined;
+          let realHumMax: number | undefined = undefined;
+          let realWindGustMax: number | null = typeof metric.windGust === 'number' ? metric.windGust : null;
           let realRainDay: number = metric.precipTotal ?? 0.0;
+          let realPrecipRateMax: number | undefined = undefined;
 
           try {
             const rapidUrl = `https://api.weather.com/v2/pws/observations/all/1day?stationId=${encodeURIComponent(stationId)}&format=json&units=m&numericPrecision=decimal&apiKey=${apiKey}`;
-            const rapidRes = await fetch(rapidUrl, { signal: AbortSignal.timeout(3000) });
+            const rapidRes = await fetch(rapidUrl, { signal: AbortSignal.timeout(3500), cache: 'no-store' });
             if (rapidRes.ok) {
               const rapidJson = await rapidRes.json();
               const todayStr = getRomeTodayStr();
               const obsList: any[] = rapidJson?.observations || [];
               const todayObs = obsList.filter(o => String(o.obsTimeLocal || '').startsWith(todayStr));
-              const validTemps = (todayObs.length > 0 ? todayObs : obsList)
+              const targetList = todayObs.length > 0 ? todayObs : obsList;
+
+              const validTemps = targetList
                 .map(o => o.metric?.tempAvg ?? o.metric?.tempHigh)
                 .filter(val => typeof val === 'number');
-
               if (validTemps.length > 0) {
                 realMin = Math.min(...validTemps);
                 realMax = Math.max(...validTemps);
               }
-              const validPrecip = (todayObs.length > 0 ? todayObs : obsList)
+
+              const validHums = targetList
+                .map(o => o.humidityAvg ?? o.humidityHigh)
+                .filter(h => typeof h === 'number');
+              if (validHums.length > 0) {
+                realHumMin = Math.min(...validHums);
+                realHumMax = Math.max(...validHums);
+              }
+
+              const validGusts = targetList
+                .map(o => o.metric?.windgustHigh ?? o.metric?.windspeedHigh)
+                .filter(g => typeof g === 'number');
+              if (validGusts.length > 0) {
+                const maxDailyGust = Math.max(...validGusts);
+                realWindGustMax = realWindGustMax === null ? maxDailyGust : Math.max(realWindGustMax, maxDailyGust);
+              }
+
+              const validPrecip = targetList
                 .map(o => o.metric?.precipTotal)
                 .filter(p => typeof p === 'number');
               if (validPrecip.length > 0) {
                 realRainDay = Math.max(...validPrecip);
+              }
+
+              const validRates = targetList
+                .map(o => o.metric?.precipRate)
+                .filter(r => typeof r === 'number');
+              if (validRates.length > 0) {
+                realPrecipRateMax = Math.max(...validRates);
               }
             }
           } catch {}
@@ -386,10 +415,13 @@ export async function fetchPwsCurrentData(stationId: string, force = false): Pro
             tempMaxToday: extremes.max,
             dewpt: metric.dewpt ?? (t - 4.0),
             humidity: obs.humidity ?? 70,
+            humidityMinToday: realHumMin,
+            humidityMaxToday: realHumMax,
             pressure: metric.pressure ?? 1018.0,
             windSpeed: metric.windSpeed ?? 5.0,
             windGust: metric.windGust ?? 8.0,
-            windGustMaxToday: metric.windGust ?? 8.0,
+            windGustMaxToday: realWindGustMax ?? metric.windGust ?? 0,
+            precipRateMaxToday: realPrecipRateMax,
             winddir: obs.winddir ?? 270,
             windDirectionCompass: windInfo.compass,
             windDirectionName: windInfo.name,
@@ -421,7 +453,7 @@ export async function fetchPwsCurrentData(stationId: string, force = false): Pro
 
   // 4. Fallback LineaMeteo via CORS proxy
   try {
-    const lmStationId = isCelico ? '2610' : '3124';
+    const lmStationId = isCelico ? '2610' : '2716';
     const lmUrl = `https://retemeteo.lineameteo.it/data.php?id=${lmStationId}&param=temp`;
     const lmText = await fetchTextWithCorsFallback(lmUrl, 4500);
 
@@ -506,7 +538,7 @@ export async function fetchPwsCurrentData(stationId: string, force = false): Pro
  * Salva i punti in localStorage per continuità tra cambi scheda.
  */
 export async function fetchPwsHourlyHistory(stationId: string, force = false): Promise<PwsHourlyPoint[]> {
-  const cacheKey = `meteo_presila_hourly_cache_${stationId}`;
+  const cacheKey = `meteo_presila_hourly_cache_v2_${stationId}`;
 
   // Se presente in cache locale e recente (< 10 min), usa la cache a meno che sia forzato
   if (!force) {
@@ -540,14 +572,25 @@ export async function fetchPwsHourlyHistory(stationId: string, force = false): P
   for (const apiKey of WUNDERGROUND_API_KEYS) {
     try {
       const wuUrl = `https://api.weather.com/v2/pws/observations/all/1day?stationId=${encodeURIComponent(stationId)}&format=json&units=m&numericPrecision=decimal&apiKey=${apiKey}`;
-      const res = await fetch(wuUrl, { signal: AbortSignal.timeout(4500) });
+      const res = await fetch(wuUrl, { signal: AbortSignal.timeout(4500), cache: 'no-store' });
       if (res.ok) {
         const json = await res.json();
         const obsList: any[] = json?.observations || [];
         if (obsList.length > 0) {
-          // Campiona fino a 36 punti distribuiti nell'arco delle 24 ore
+          // Campiona fino a ~32 punti ma preserva SEMPRE il picco massimo giornaliero di raffica vento
+          const todayStr = getRomeTodayStr();
+          let peakGustIdx = -1;
+          let peakGustVal = -1;
+          obsList.forEach((o, idx) => {
+            const isToday = String(o.obsTimeLocal || '').startsWith(todayStr);
+            const gVal = o.metric?.windgustHigh ?? o.metric?.windspeedHigh ?? 0;
+            if ((isToday || peakGustIdx === -1) && typeof gVal === 'number' && gVal > peakGustVal) {
+              peakGustVal = gVal;
+              peakGustIdx = idx;
+            }
+          });
           const step = Math.max(1, Math.floor(obsList.length / 32));
-          const sampled = obsList.filter((_, idx) => idx % step === 0 || idx === obsList.length - 1);
+          const sampled = obsList.filter((_, idx) => idx % step === 0 || idx === obsList.length - 1 || idx === peakGustIdx);
 
           const points: PwsHourlyPoint[] = sampled.map(o => {
             const rawTime = o.obsTimeLocal || o.obsTimeUtc || '';
@@ -582,7 +625,7 @@ export async function fetchPwsHourlyHistory(stationId: string, force = false): P
   // 3. Fallback su dati orari LineaMeteo data.php via CORS proxy
   try {
     const isCelico = stationId === CELICO_ID || stationId.toUpperCase().includes('CELIC');
-    const lmId = isCelico ? '2610' : '3124';
+    const lmId = isCelico ? '2610' : '2716';
     const lmUrl = `https://retemeteo.lineameteo.it/data.php?id=${lmId}&param=temp`;
     const lmText = await fetchTextWithCorsFallback(lmUrl, 5000);
 

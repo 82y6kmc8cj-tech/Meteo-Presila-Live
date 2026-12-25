@@ -1596,16 +1596,24 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
                 </td>
                 <td className="py-2.5 px-4 font-mono text-white">
                   {(() => {
+                    const todayRome = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+                    const todayHist = celicoHistory.filter(pt => {
+                      if (!pt.timeLocal) return false;
+                      const d = new Date(pt.timeLocal);
+                      if (isNaN(d.getTime())) return false;
+                      const ptDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+                      return ptDay === todayRome;
+                    });
                     const liveMax = celicoLive?.windGustMaxToday ?? celicoLive?.windGust ?? 0;
-                    const historyMax = celicoHistory.reduce((max, pt) => Math.max(max, pt.windGust || 0), 0);
+                    const historyMax = todayHist.reduce((max, pt) => Math.max(max, pt.windGust || 0), 0);
                     const maxVal = Math.max(liveMax, historyMax);
-                    const peakPt = celicoHistory.find(pt => (pt.windGust || 0) === maxVal);
+                    const peakPt = todayHist.find(pt => Math.abs((pt.windGust || 0) - maxVal) < 0.05);
                     let timeLabel = '';
                     if (peakPt?.shortTime) {
                       const parts = peakPt.shortTime.split(' ');
                       timeLabel = parts.length > 1 ? parts[1].slice(0, 5) : parts[0].slice(0, 5);
                     } else if (celicoLive?.obsTimeLocal) {
-                      timeLabel = celicoLive.obsTimeLocal.slice(0, 5);
+                      timeLabel = celicoLive.obsTimeLocal.slice(-8, -3);
                     }
                     const displayVal = maxVal > 0 ? maxVal : (celicoLive?.windSpeed ? Math.round(celicoLive.windSpeed * 1.5 * 10) / 10 : 0);
                     return (
@@ -1617,16 +1625,24 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
                 </td>
                 <td className="py-2.5 px-4 font-mono text-white">
                   {(() => {
+                    const todayRome = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+                    const todayHist = casoleHistory.filter(pt => {
+                      if (!pt.timeLocal) return false;
+                      const d = new Date(pt.timeLocal);
+                      if (isNaN(d.getTime())) return false;
+                      const ptDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+                      return ptDay === todayRome;
+                    });
                     const liveMax = casoleLive?.windGustMaxToday ?? casoleLive?.windGust ?? 0;
-                    const historyMax = casoleHistory.reduce((max, pt) => Math.max(max, pt.windGust || 0), 0);
+                    const historyMax = todayHist.reduce((max, pt) => Math.max(max, pt.windGust || 0), 0);
                     const maxVal = Math.max(liveMax, historyMax);
-                    const peakPt = casoleHistory.find(pt => (pt.windGust || 0) === maxVal);
+                    const peakPt = todayHist.find(pt => Math.abs((pt.windGust || 0) - maxVal) < 0.05);
                     let timeLabel = '';
                     if (peakPt?.shortTime) {
                       const parts = peakPt.shortTime.split(' ');
                       timeLabel = parts.length > 1 ? parts[1].slice(0, 5) : parts[0].slice(0, 5);
                     } else if (casoleLive?.obsTimeLocal) {
-                      timeLabel = casoleLive.obsTimeLocal.slice(0, 5);
+                      timeLabel = casoleLive.obsTimeLocal.slice(-8, -3);
                     }
                     const displayVal = maxVal > 0 ? maxVal : (casoleLive?.windSpeed ? Math.round(casoleLive.windSpeed * 1.5 * 10) / 10 : 0);
                     return (
@@ -1638,13 +1654,21 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
                 </td>
                 <td className="py-2.5 px-4 font-mono text-slate-300">
                   {(() => {
-                    const cLiveMax = celicoLive?.windGustMaxToday ?? celicoLive?.windGust ?? 0;
-                    const cHistMax = celicoHistory.reduce((max, pt) => Math.max(max, pt.windGust || 0), 0);
-                    const cMax = Math.max(cLiveMax, cHistMax);
+                    const todayRome = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+                    const getTodayMax = (live: typeof celicoLive, hist: typeof celicoHistory) => {
+                      const liveMax = live?.windGustMaxToday ?? live?.windGust ?? 0;
+                      const histMax = hist.reduce((max, pt) => {
+                        if (!pt.timeLocal) return max;
+                        const d = new Date(pt.timeLocal);
+                        if (isNaN(d.getTime())) return max;
+                        const ptDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+                        return ptDay === todayRome ? Math.max(max, pt.windGust || 0) : max;
+                      }, 0);
+                      return Math.max(liveMax, histMax);
+                    };
 
-                    const kLiveMax = casoleLive?.windGustMaxToday ?? casoleLive?.windGust ?? 0;
-                    const kHistMax = casoleHistory.reduce((max, pt) => Math.max(max, pt.windGust || 0), 0);
-                    const kMax = Math.max(kLiveMax, kHistMax);
+                    const cMax = getTodayMax(celicoLive, celicoHistory);
+                    const kMax = getTodayMax(casoleLive, casoleHistory);
 
                     const diff = Number((kMax - cMax).toFixed(1));
                     return `${diff >= 0 ? '+' : ''}${diff} km/h`;
