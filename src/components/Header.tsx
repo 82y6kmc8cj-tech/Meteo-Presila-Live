@@ -60,27 +60,27 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center justify-between h-14 sm:h-16 gap-3">
           {/* Brand */}
           <div
-            className="flex items-center gap-3 cursor-pointer select-none"
+            className="flex items-center gap-3 cursor-pointer select-none min-w-0"
             onClick={() => onSelectTab('overview')}
-            title={`Meteo Presila: ${weatherCond.label} (${weatherCond.sourceDiagnostic})`}
+            title={`Meteo Grande Presila Live: ${weatherCond.label} (${weatherCond.sourceDiagnostic})`}
           >
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-cyan-600 via-amber-500 to-emerald-500 p-0.5 shadow-lg shadow-cyan-500/20">
-              <div className="w-full h-full bg-[#090d16] rounded-[10px] flex items-center justify-center">
-                <weatherCond.icon className={`w-5 h-5 sm:w-6 sm:h-6 ${weatherCond.glowColor}`} />
-              </div>
-            </div>
-            <div>
+            <img
+              src="/icon.png"
+              alt="Meteo Grande Presila Live"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-cyan-400/30 shadow-lg shadow-cyan-500/20 shrink-0"
+            />
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="font-extrabold text-base sm:text-lg text-white tracking-tight">
-                  Meteo Presila Live
+                <span className="font-extrabold text-sm sm:text-lg text-white tracking-tight truncate">
+                  Meteo Grande Presila Live
                 </span>
-                <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
                   LIVE
                 </span>
               </div>
-              <p className="text-[11px] text-neutral-400 hidden sm:block">
-                Celico (820 m) &bull; Casole Bruzio (671 m) &bull; Sila Occidentale
+              <p className="text-[11px] text-neutral-400 hidden sm:block truncate">
+                Presila Cosentina &bull; Celico, Casole Bruzio &amp; Sila Grande
               </p>
             </div>
           </div>

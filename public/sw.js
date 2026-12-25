@@ -1,10 +1,8 @@
-// Service Worker for Meteo Presila Live PWA
-const CACHE_NAME = 'meteo-presila-cache-v4';
+// Service Worker for Meteo Grande Presila Live PWA
+const CACHE_NAME = 'meteo-grande-presila-cache-v5';
 const PRECACHE_URLS = [
   '/manifest.json',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/apple-touch-icon.png'
+  '/icon.png'
 ];
 
 const isDevHost = () => {
@@ -114,10 +112,10 @@ self.addEventListener('fetch', (event) => {
 // Push notification received
 self.addEventListener('push', (event) => {
   let data = {
-    title: 'Allerta Meteo Casole Bruzio',
+    title: 'Allerta Meteo Grande Presila Live',
     body: 'Attenzione: condizioni meteorologiche critiche rilevate nella Presila.',
-    icon: '/icon-192.png',
-    badge: '/favicon.png',
+    icon: '/icon.png',
+    badge: '/icon.png',
     tag: 'meteo-casole-alert',
     url: '/'
   };
@@ -135,8 +133,8 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: data.body,
-    icon: data.icon || '/icon-192.png',
-    badge: data.badge || '/favicon.png',
+    icon: data.icon || '/icon.png',
+    badge: data.badge || '/icon.png',
     tag: data.tag || (isBulletin ? 'meteo-casole-evening-bulletin' : 'meteo-casole-alert'),
     vibrate: [250, 100, 250, 100, 400],
     data: {
