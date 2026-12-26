@@ -535,39 +535,23 @@ export function buildStation24hForecast(
   const coherent24hSummary = enforceRainCoherence(rawRainTotalMm, rawMaxRainProb);
   const rainTotalMm = coherent24hSummary.rainMm;
   const maxRainProb = coherent24hSummary.rainProb;
+  // Picco reale giornaliero della stazione (già in km/h, nessuna conversione né moltiplicatore)
+  const recordedPeak =
+    typeof liveTelemetry?.windGustMaxToday === 'number' && !isNaN(liveTelemetry.windGustMaxToday) && liveTelemetry.windGustMaxToday > 0
+      ? liveTelemetry.windGustMaxToday
+      : (typeof liveTelemetry?.windGust === 'number' && !isNaN(liveTelemetry.windGust) && liveTelemetry.windGust > 0
+          ? liveTelemetry.windGust
+          : 0);
+
+  // Fallback previsionale basato sugli slot orari calibrati (mai sul picco grezzo daily di Open-Meteo che sui crinali di Celico arriva a 127 km/h)
   const calibratedSlotMaxGust = Math.max(...allSlots.map(s => s.windGust), 10);
-  const rawWindowGusts = windGusts
-    .slice(currIdx, currIdx + 25)
-    .filter((v): v is number => typeof v === 'number' && !isNaN(v));
-  const rawWindowMaxGust = rawWindowGusts.length > 0 ? Math.max(...rawWindowGusts) : 0;
-  const dailyMaxGustRaw = rawOpenMeteo?.daily?.wind_gusts_10m_max?.[0];
-  const dailyMaxGust =
-    typeof dailyMaxGustRaw === 'number' && !isNaN(dailyMaxGustRaw) && dailyMaxGustRaw > 0
-      ? Math.round(dailyMaxGustRaw)
-      : 0;
 
   // Logica identica per Celico e Casole Bruzio:
-  // usa il massimo tra slot orari 24h e wind_gusts_10m_max giornaliero del modello
-  let maxGustKmh = Math.max(calibratedSlotMaxGust, dailyMaxGust);
-
-  // Cap anti-sovrastima del modello solo in assenza di burrasca sinottica (non limita mai il dato reale della stazione)
-  const isSinotticStorm = (rainTotalMm >= 15.0 && maxRainProb >= 70) || rawWindowMaxGust >= 105 || dailyMaxGust >= 105;
-  if (!isSinotticStorm && maxGustKmh > 55) {
-    maxGustKmh = 55;
-  }
-
-  // Assimilazione identica del picco reale giornaliero di raffica registrato dalla stazione (windGustMaxToday)
-  const recordedPeak = Math.max(
-    typeof liveTelemetry?.windGustMaxToday === 'number' && !isNaN(liveTelemetry.windGustMaxToday)
-      ? liveTelemetry.windGustMaxToday
-      : 0,
-    typeof liveTelemetry?.windGust === 'number' && !isNaN(liveTelemetry.windGust)
-      ? liveTelemetry.windGust
-      : 0
-  );
-  if (recordedPeak > 0) {
-    maxGustKmh = Math.max(maxGustKmh, Math.round(recordedPeak));
-  }
+  // usa esattamente la raffica massima reale della stazione in km/h quando disponibile,
+  // altrimenti usa il massimo orario calibrato con tetto di sicurezza a 55 km/h.
+  const maxGustKmh = recordedPeak > 0
+    ? Math.round(recordedPeak)
+    : Math.min(calibratedSlotMaxGust, 55);
 
   const summaryText = buildStation24hSummaryText({
     location,
