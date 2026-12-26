@@ -95,7 +95,7 @@ export interface LiveStationTelemetry {
 }
 
 // Cache in memoria e localStorage
-const CACHE_KEY_PREFIX = 'meteo_presila_hourly24h_v2_';
+const CACHE_KEY_PREFIX = 'meteo_presila_hourly24h_v3_';
 const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minuti
 
 /**
@@ -240,7 +240,7 @@ export async function fetchStationRawHourlyForecast(
     }
   }
 
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${config.lat}&longitude=${config.lon}&elevation=${config.elevation}&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover&timezone=Europe%2FRome&forecast_days=3&_t=${Date.now()}`;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${config.lat}&longitude=${config.lon}&elevation=${config.elevation}&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover&daily=wind_gusts_10m_max&timezone=Europe%2FRome&forecast_days=3&_t=${Date.now()}`;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 9000);
@@ -535,45 +535,49 @@ export function buildStation24hForecast(
   const coherent24hSummary = enforceRainCoherence(rawRainTotalMm, rawMaxRainProb);
   const rainTotalMm = coherent24hSummary.rainMm;
   const maxRainProb = coherent24hSummary.rainProb;
-  let maxGustKmh = Math.max(...allSlots.map(s => s.windGust), 10);
+  const calibratedSlotMaxGust = Math.max(...allSlots.map(s => s.windGust), 10);
+  const rawWindowGusts = windGusts
+    .slice(currIdx, currIdx + 25)
+    .filter((v): v is number => typeof v === 'number' && !isNaN(v));
+  const rawWindowMaxGust = rawWindowGusts.length > 0 ? Math.max(...rawWindowGusts) : 0;
+  const dailyMaxGustRaw = rawOpenMeteo?.daily?.wind_gusts_10m_max?.[0];
+  const dailyMaxGust =
+    typeof dailyMaxGustRaw === 'number' && !isNaN(dailyMaxGustRaw) && dailyMaxGustRaw > 0
+      ? Math.round(dailyMaxGustRaw)
+      : 0;
 
-  if (location === 'CELICO') {
-    // Raffica calcolata con attenuazione orografica per il centro abitato (820m s.l.m.):
-    // raffica_celico_centro = Math.round(wind_gusts_10m_max * 0.58)
-    // Griglia Open-Meteo sovrastima risentendo dei crinali silani (>1400m).
-    // Applica cap coerente alla ventilazione reale al suolo della stazione LineaMeteo #2610:
-    const isSinotticStorm = (rainTotalMm >= 15.0 && maxRainProb >= 70) || (Math.max(...windGusts.slice(currIdx, currIdx + 25)) >= 105);
-    if (!isSinotticStorm && maxGustKmh > 55) {
-      maxGustKmh = 55;
-    }
-    // Coerenza con eventuale raffica reale già registrata al suolo oggi da LineaMeteo #2610
-    const recordedPeak = liveTelemetry?.windGustMaxToday ?? liveTelemetry?.windGust;
-    if (recordedPeak != null && recordedPeak > 0) {
-      maxGustKmh = Math.max(maxGustKmh, Math.round(recordedPeak));
-    }
+  // Logica identica per Celico e Casole Bruzio:
+  // usa il massimo tra slot orari 24h e wind_gusts_10m_max giornaliero del modello
+  let maxGustKmh = Math.max(calibratedSlotMaxGust, dailyMaxGust);
+
+  // Cap anti-sovrastima del modello solo in assenza di burrasca sinottica (non limita mai il dato reale della stazione)
+  const isSinotticStorm = (rainTotalMm >= 15.0 && maxRainProb >= 70) || rawWindowMaxGust >= 105 || dailyMaxGust >= 105;
+  if (!isSinotticStorm && maxGustKmh > 55) {
+    maxGustKmh = 55;
   }
 
-  let summaryText = '';
-  if (location === 'CASOLE') {
-    if (rainTotalMm >= 0.5 || maxRainProb >= 60) {
-      summaryText = `Possibili precipitazioni sparse (${rainTotalMm > 0 ? `${rainTotalMm.toFixed(1)} mm, probabilità max ${coherent24hSummary.rainProbDisplay}` : `intermittenti, ${coherent24hSummary.rainProbDisplay}`}) con nuvolosità compatta. Raffiche massime attese fino a ${maxGustKmh} km/h.`;
-    } else if (isCalmInversionObserved() && minTemp <= 7.0 && maxTemp >= 16.0) {
-      summaryText = `Inversione termica notturna nel catino con minime fresche (${minTemp.toFixed(1)}°C) e pomeriggio mite fino a ${maxTemp.toFixed(1)}°C. Raffiche max ${maxGustKmh} km/h.`;
-    } else {
-      summaryText = `Tempo stabile con cieli poco nuvolosi o velati e calma di vento notturna. Raffiche massime diurne fino a ${maxGustKmh} km/h.`;
-    }
-  } else {
-    // Celico (820m s.l.m. - Centro Abitato)
-    if (maxGustKmh >= 60) {
-      summaryText = `Burrasca sinottica con venti tempestosi sui crinali e raffiche intense fino a ${maxGustKmh} km/h nel centro abitato (${minTemp.toFixed(1)}°C / ${maxTemp.toFixed(1)}°C).`;
-    } else if (rainTotalMm >= 0.5 || maxRainProb >= 60) {
-      summaryText = `Precipitazioni orografiche (${rainTotalMm.toFixed(1)} mm attesi, probabilità max ${coherent24hSummary.rainProbDisplay}) e addensamenti da stau lungo il Cannavino. Raffiche nel centro abitato stimate fino a ${maxGustKmh} km/h.`;
-    } else if (maxGustKmh >= 25) {
-      summaryText = `Ventilazione moderata nel centro abitato (raffiche attese fino a ${maxGustKmh} km/h), rimescolamento notturno sui pendii e cielo in prevalenza sereno.`;
-    } else {
-      summaryText = `Brezza debole nel centro abitato con raffiche contenute fino a ${maxGustKmh} km/h; minime notturne a ${minTemp.toFixed(1)}°C e massime gradevoli a ${maxTemp.toFixed(1)}°C.`;
-    }
+  // Assimilazione identica del picco reale giornaliero di raffica registrato dalla stazione (windGustMaxToday)
+  const recordedPeak = Math.max(
+    typeof liveTelemetry?.windGustMaxToday === 'number' && !isNaN(liveTelemetry.windGustMaxToday)
+      ? liveTelemetry.windGustMaxToday
+      : 0,
+    typeof liveTelemetry?.windGust === 'number' && !isNaN(liveTelemetry.windGust)
+      ? liveTelemetry.windGust
+      : 0
+  );
+  if (recordedPeak > 0) {
+    maxGustKmh = Math.max(maxGustKmh, Math.round(recordedPeak));
   }
+
+  const summaryText = buildStation24hSummaryText({
+    location,
+    maxGustKmh,
+    minTemp,
+    maxTemp,
+    rainTotalMm,
+    maxRainProb,
+    rainProbDisplay: coherent24hSummary.rainProbDisplay
+  });
 
   return {
     stationKey: location,
@@ -588,6 +592,46 @@ export function buildStation24hForecast(
     slots: allSlots,
     lastUpdated: Date.now()
   };
+}
+
+/**
+ * Genera la sintesi testuale 24h in modo identico per Celico e Casole Bruzio,
+ * sempre coerente con il valore reale delle raffiche massime (maxGustKmh).
+ */
+function buildStation24hSummaryText(params: {
+  location: 'CELICO' | 'CASOLE';
+  maxGustKmh: number;
+  minTemp: number;
+  maxTemp: number;
+  rainTotalMm: number;
+  maxRainProb: number;
+  rainProbDisplay: string;
+}): string {
+  const { location, maxGustKmh, minTemp, maxTemp, rainTotalMm, maxRainProb, rainProbDisplay } = params;
+  const isCasole = location === 'CASOLE';
+  const placeLabel = isCasole ? 'a Casole Bruzio' : 'nel centro abitato';
+
+  if (maxGustKmh >= 60) {
+    return `Burrasca sinottica con venti tempestosi e raffiche intense fino a ${maxGustKmh} km/h ${placeLabel} (${minTemp.toFixed(1)}°C / ${maxTemp.toFixed(1)}°C).`;
+  }
+  if (rainTotalMm >= 0.5 || maxRainProb >= 60) {
+    const rainDetail = rainTotalMm > 0
+      ? `${rainTotalMm.toFixed(1)} mm attesi, probabilità max ${rainProbDisplay}`
+      : `intermittenti, probabilità max ${rainProbDisplay}`;
+    return isCasole
+      ? `Possibili precipitazioni (${rainDetail}) con nuvolosità compatta. Raffiche massime fino a ${maxGustKmh} km/h.`
+      : `Precipitazioni orografiche (${rainDetail}) e addensamenti da stau lungo il Cannavino. Raffiche ${placeLabel} fino a ${maxGustKmh} km/h.`;
+  }
+  if (maxGustKmh >= 35) {
+    return `Ventilazione sostenuta ${placeLabel} con raffiche massime fino a ${maxGustKmh} km/h (${minTemp.toFixed(1)}°C / ${maxTemp.toFixed(1)}°C).`;
+  }
+  if (maxGustKmh >= 25) {
+    return `Ventilazione moderata ${placeLabel} (raffiche fino a ${maxGustKmh} km/h), con temperature tra ${minTemp.toFixed(1)}°C e ${maxTemp.toFixed(1)}°C.`;
+  }
+  if (isCasole && isCalmInversionObserved() && minTemp <= 7.0 && maxTemp >= 16.0) {
+    return `Inversione termica notturna nel catino con minime fresche (${minTemp.toFixed(1)}°C) e pomeriggio mite fino a ${maxTemp.toFixed(1)}°C. Raffiche max ${maxGustKmh} km/h.`;
+  }
+  return `Brezza debole ${placeLabel} con raffiche contenute fino a ${maxGustKmh} km/h; minime notturne a ${minTemp.toFixed(1)}°C e massime a ${maxTemp.toFixed(1)}°C.`;
 }
 
 /**
@@ -618,8 +662,8 @@ function generateSyntheticHourlyFallback(location: 'CELICO' | 'CASOLE'): any {
     rainProbs.push(0);
     rains.push(0);
     weatherCodes.push(h >= 7 && h <= 18 ? 1 : 0);
-    windSpeeds.push(location === 'CELICO' ? 12 : 6);
-    windGusts.push(location === 'CELICO' ? 24 : 14);
+    windSpeeds.push(12);
+    windGusts.push(24);
     cloudCovers.push(15);
   }
 
@@ -634,6 +678,9 @@ function generateSyntheticHourlyFallback(location: 'CELICO' | 'CASOLE'): any {
       wind_gusts_10m: windGusts,
       wind_direction_10m: Array(48).fill(location === 'CELICO' ? 270 : 260),
       cloud_cover: cloudCovers
+    },
+    daily: {
+      wind_gusts_10m_max: [24, 24]
     }
   };
 }
@@ -687,7 +734,18 @@ export function harmonizePresila24hThermalProfiles(
 
   let casoleSummary = casole.summaryText;
   if (!calmInversionActive && casoleSummary.includes('Inversione termica')) {
-    casoleSummary = `Tempo stabile con cieli poco nuvolosi o velati e calma di vento notturna. Raffiche massime diurne fino a ${casole.maxGustKmh} km/h.`;
+    const casoleFutureSlots = harmonizedCasoleSlots.filter(s => !s.isNow);
+    const casoleMaxRainProb = Math.max(...casoleFutureSlots.map(s => s.rainProb), 0);
+    const casoleCoherent = enforceRainCoherence(casole.rainTotalMm, casoleMaxRainProb);
+    casoleSummary = buildStation24hSummaryText({
+      location: 'CASOLE',
+      maxGustKmh: casole.maxGustKmh,
+      minTemp: Math.round(casoleMinTemp * 10) / 10,
+      maxTemp: Math.round(casoleMaxTemp * 10) / 10,
+      rainTotalMm: casoleCoherent.rainMm,
+      maxRainProb: casoleCoherent.rainProb,
+      rainProbDisplay: casoleCoherent.rainProbDisplay
+    });
   }
 
   const updatedCasole: Station24hForecast = {

@@ -43,7 +43,7 @@ export const STORAGE_KEY_WIND_CALIBRATION = 'wind_calibration_matrix';
  * - Venti orientali/settentrionali (N, NE, E, SE): 0.45 (frequente calma di fondo o brezza debole)
  */
 export const INITIAL_WIND_CALIBRATION_MATRIX: WindCalibrationMatrix = {
-  version: 1,
+  version: 2,
   lastUpdated: 1732270000000,
   celico: {
     N: 0.60,
@@ -56,14 +56,14 @@ export const INITIAL_WIND_CALIBRATION_MATRIX: WindCalibrationMatrix = {
     NW: 0.60
   },
   casole: {
-    N: 0.45,
-    NE: 0.45,
-    E: 0.45,
-    SE: 0.45,
-    S: 0.48,
-    SW: 0.48,
-    W: 0.48,
-    NW: 0.48
+    N: 0.60,
+    NE: 0.72,
+    E: 0.72,
+    SE: 0.72,
+    S: 0.55,
+    SW: 0.55,
+    W: 0.55,
+    NW: 0.60
   },
   samplesCount: {
     celico: { N: 0, NE: 0, E: 0, SE: 0, S: 0, SW: 0, W: 0, NW: 0 },
@@ -117,23 +117,25 @@ export function loadWindCalibrationMatrix(): WindCalibrationMatrix {
       casole: { ...INITIAL_WIND_CALIBRATION_MATRIX.samplesCount.casole }
     };
 
+    const isLegacyVersion = (parsed.version || 1) < INITIAL_WIND_CALIBRATION_MATRIX.version;
+
     WIND_QUADRANTS.forEach((q) => {
       if (typeof parsed.celico?.[q] === 'number' && !isNaN(parsed.celico[q])) {
         cleanCelico[q] = Math.min(1.05, Math.max(0.30, Number(parsed.celico[q].toFixed(3))));
       }
-      if (typeof parsed.casole?.[q] === 'number' && !isNaN(parsed.casole[q])) {
+      if (!isLegacyVersion && typeof parsed.casole?.[q] === 'number' && !isNaN(parsed.casole[q])) {
         cleanCasole[q] = Math.min(1.05, Math.max(0.30, Number(parsed.casole[q].toFixed(3))));
       }
       if (typeof parsed.samplesCount?.celico?.[q] === 'number') {
         cleanSamples.celico[q] = parsed.samplesCount.celico[q];
       }
-      if (typeof parsed.samplesCount?.casole?.[q] === 'number') {
+      if (!isLegacyVersion && typeof parsed.samplesCount?.casole?.[q] === 'number') {
         cleanSamples.casole[q] = parsed.samplesCount.casole[q];
       }
     });
 
     return {
-      version: parsed.version || 1,
+      version: INITIAL_WIND_CALIBRATION_MATRIX.version,
       lastUpdated: parsed.lastUpdated || Date.now(),
       celico: cleanCelico,
       casole: cleanCasole,
