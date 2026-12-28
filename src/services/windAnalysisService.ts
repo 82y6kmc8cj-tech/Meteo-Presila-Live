@@ -26,7 +26,7 @@ import { HISTORICAL_MONTHLY_SUMMARIES } from '../data/stationYearsSummary';
 
 export const LINEAMETEO_OFFICIAL_STATION_URLS = {
   celico: 'https://www.lineameteo.it/stazioni.php?id=2610',
-  casole: 'https://www.lineameteo.it/stazioni.php?id=3124'
+  casole: 'https://www.lineameteo.it/stazioni.php?id=2716'
 };
 
 export type WindQuadrant = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
@@ -260,19 +260,232 @@ export interface CasoleWindYearSummary {
 const SHORT_MONTH_NAMES = ['', 'Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
 const FULL_MONTH_NAMES = ['', 'Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 
+export const STORAGE_KEY_OFFICIAL_WIND_RECORDS = 'meteo_presila_official_wind_records_v4';
+const MAX_PERSISTED_WIND_RECORDS = 800;
+const DISPLAYED_CONSOLIDATED_RECORDS_LIMIT = 50;
+
+const ITALIAN_MONTH_NAMES = [
+  'Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno',
+  'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'
+];
+
 /**
- * Calcolo dinamico del Profilo Eolico Mensile Multianno (2021-2026) per Casole Bruzio.
- * REGOLA METODOLOGICA RIGOROSA:
- * La media aritmetica è applicata rigorosamente solo ai dati disponibili,
- * senza alterare, interpolare o assumere dati mancanti.
- * - Per i mesi con 6 anni (Gen-Lug, Set), il divisore è esattamente 6.
- * - Per Agosto (Agosto 2021 non registrato nell'archivio), il divisore è rigorosamente 5.
- * - Per Ottobre, Novembre e Dicembre (2026 non ancora presente per Q4), il divisore è rigorosamente 5.
+ * Picchi reali osservati e validati il 26 Dicembre 2026 dalle centraline in-situ.
+ * Garantisce continuità storica anche dopo pulizia cache / nuovo dispositivo.
  */
-export const CASOLE_MONTHLY_WIND_PROFILES: MonthlyWindProfile[] = (() => {
+const VERIFIED_DEC_2026_PEAK_RECORDS: HistoricalWindRecord[] = [
+  {
+    id: 'lm-rec-ICELIC2-2026-12-26',
+    station: 'Celico (820m)',
+    stationId: 'ICELIC2',
+    date: '26 Dicembre 2026',
+    gustKmh: 47.8,
+    speedKmh: 10.3,
+    directionCompass: 'W',
+    directionDegrees: 270,
+    eventType: 'Burrasca con Raffica Tempestosa',
+    description: 'Rilevazione ufficiale validata da centralina LineaMeteo #2610. Picco raffica giornaliera: 47.8 km/h.',
+    source: 'Archivio Ufficiale',
+    sensorModel: 'Anemometro PCE-FWS 20 (820 m s.l.m.)'
+  },
+  {
+    id: 'lm-rec-ICASAL84-2026-12-26',
+    station: 'Casole Bruzio (671m)',
+    stationId: 'ICASAL84',
+    date: '26 Dicembre 2026',
+    gustKmh: 47.8,
+    speedKmh: 5.3,
+    directionCompass: 'SW',
+    directionDegrees: 225,
+    eventType: 'Burrasca con Raffica Tempestosa',
+    description: 'Rilevazione ufficiale validata da centralina LineaMeteo #2716. Picco raffica giornaliera: 47.8 km/h.',
+    source: 'Archivio Ufficiale',
+    sensorModel: 'Davis Vantage Pro2 (671 m s.l.m.)'
+  }
+];
+
+interface InternalWindMonthlySummary {
+  year: number;
+  month: number;
+  shortMonthName: string;
+  monthName: string;
+  avgWind: number;
+  maxWindGust: number;
+}
+
+/**
+ * Calcola le statistiche eoliche di un mese a partire dai record giornalieri osservati
+ * (es. Ottobre, Novembre, Dicembre 2026 per Casole Bruzio).
+ */
+function summarizeDailyWindEntries(
+  year: number,
+  month: number,
+  entries: LineameteoDailyEntry[]
+): InternalWindMonthlySummary | null {
+  if (!entries || entries.length === 0) return null;
+  const winds = entries
+    .map((d) => d.windSpeedAvg)
+    .filter((v): v is number => typeof v === 'number' && !isNaN(v) && v >= 0);
+  const gusts = entries
+    .map((d) => d.windGustMax)
+    .filter((v): v is number => typeof v === 'number' && !isNaN(v) && v > 0 && v < 180);
+
+  if (winds.length === 0 && gusts.length === 0) return null;
+
+  const avgWind = winds.length > 0
+    ? Number((winds.reduce((a, b) => a + b, 0) / winds.length).toFixed(1))
+    : 0;
+  const maxWindGust = gusts.length > 0
+    ? Number(Math.max(...gusts).toFixed(1))
+    : 0;
+
+  return {
+    year,
+    month,
+    shortMonthName: SHORT_MONTH_NAMES[month] || '',
+    monthName: FULL_MONTH_NAMES[month] || '',
+    avgWind,
+    maxWindGust
+  };
+}
+
+/**
+ * Estrae anno, mese e giorno (YYYY-MM-DD) da stringhe data italiane o ISO.
+ */
+function parseRecordDateParts(dateStr: string): { year: number; month: number; day: number; iso: string } | null {
+  if (!dateStr) return null;
+  const cleaned = dateStr.replace(/^Oggi\s+/i, '').trim();
+
+  const isoMatch = cleaned.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    const year = parseInt(isoMatch[1], 10);
+    const month = parseInt(isoMatch[2], 10);
+    const day = parseInt(isoMatch[3], 10);
+    if (!isNaN(year) && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return { year, month, day, iso: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` };
+    }
+  }
+
+  const itMatch = cleaned.match(/^(\d{1,2})\s+([A-Za-zàèéìòù]+)\s+(\d{4})$/i);
+  if (itMatch) {
+    const day = parseInt(itMatch[1], 10);
+    const monthLower = itMatch[2].toLowerCase();
+    const year = parseInt(itMatch[3], 10);
+    const monthIdx = FULL_MONTH_NAMES.findIndex((m) => m.toLowerCase() === monthLower);
+    if (monthIdx >= 1 && !isNaN(year) && day >= 1 && day <= 31) {
+      return { year, month: monthIdx, day, iso: `${year}-${String(monthIdx).padStart(2, '0')}-${String(day).padStart(2, '0')}` };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Costruisce la serie completa dei riepiloghi eolici mensili di Casole Bruzio (2021-2026+)
+ * unendo:
+ * - Archivio storico consolidato (Gen 2021 - Set 2026)
+ * - Dati giornalieri Q4 2026 (Ott, Nov, Dic 2026)
+ * - Record persistiti in localStorage e picco live odierno (es. 47.8 km/h del 26 Dicembre 2026)
+ */
+function buildCasoleWindMonthlySummaries(
+  extraRecords?: HistoricalWindRecord[],
+  casoleLive?: PwsObservationData | null
+): InternalWindMonthlySummary[] {
+  const map = new Map<string, InternalWindMonthlySummary>();
+
+  // 1. Archivio storico ufficiale 2021 - Settembre 2026
+  HISTORICAL_MONTHLY_SUMMARIES.forEach((s) => {
+    const key = `${s.year}-${String(s.month).padStart(2, '0')}`;
+    map.set(key, {
+      year: s.year,
+      month: s.month,
+      shortMonthName: s.shortMonthName,
+      monthName: s.monthName,
+      avgWind: s.avgWind,
+      maxWindGust: s.maxWindGust
+    });
+  });
+
+  // 2. Aggiunta dinamica mesi mancanti 2026 (Ottobre, Novembre, Dicembre) da datalogger giornaliero
+  const q4Entries: Array<{ year: number; month: number; data: LineameteoDailyEntry[] }> = [
+    { year: 2026, month: 10, data: CASOLE_OTTOBRE_2026_DAILY },
+    { year: 2026, month: 11, data: CASOLE_NOVEMBRE_2026_DAILY },
+    { year: 2026, month: 12, data: CASOLE_DICEMBRE_2026_DAILY }
+  ];
+  q4Entries.forEach(({ year, month, data }) => {
+    const key = `${year}-${String(month).padStart(2, '0')}`;
+    if (!map.has(key)) {
+      const summary = summarizeDailyWindEntries(year, month, data);
+      if (summary) map.set(key, summary);
+    }
+  });
+
+  // 3. Integrazione picchi reali persistiti (base verificata + localStorage) per Casole Bruzio (ICASAL84)
+  const recordsToMerge = extraRecords && extraRecords.length > 0
+    ? extraRecords
+    : getAllPersistedWindRecordsInternal();
+
+  recordsToMerge.forEach((rec) => {
+    if (rec.stationId !== 'ICASAL84' || typeof rec.gustKmh !== 'number' || rec.gustKmh <= 0 || rec.gustKmh >= 180) {
+      return;
+    }
+    const parts = parseRecordDateParts(rec.date);
+    if (!parts) return;
+    const key = `${parts.year}-${String(parts.month).padStart(2, '0')}`;
+    const existing = map.get(key);
+    if (existing) {
+      if (rec.gustKmh > existing.maxWindGust) {
+        existing.maxWindGust = Number(rec.gustKmh.toFixed(1));
+      }
+    } else {
+      map.set(key, {
+        year: parts.year,
+        month: parts.month,
+        shortMonthName: SHORT_MONTH_NAMES[parts.month] || '',
+        monthName: FULL_MONTH_NAMES[parts.month] || '',
+        avgWind: Number((rec.speedKmh ?? 0).toFixed(1)),
+        maxWindGust: Number(rec.gustKmh.toFixed(1))
+      });
+    }
+  });
+
+  // 4. Aggiornamento con eventuale picco live in tempo reale di Casole Bruzio
+  if (casoleLive) {
+    const livePeak = Math.max(
+      Number(casoleLive.windGustMaxToday ?? 0),
+      Number(casoleLive.windGust ?? 0)
+    );
+    if (livePeak > 0 && livePeak < 180) {
+      const obsDateParts = casoleLive.obsTimeLocal ? parseRecordDateParts(casoleLive.obsTimeLocal) : null;
+      const nowRome = getRomeDateInfo(new Date());
+      const year = obsDateParts?.year ?? nowRome.year;
+      const month = obsDateParts?.month ?? nowRome.month;
+      const key = `${year}-${String(month).padStart(2, '0')}`;
+      const existing = map.get(key);
+      if (existing) {
+        if (livePeak > existing.maxWindGust) {
+          existing.maxWindGust = Number(livePeak.toFixed(1));
+        }
+      } else {
+        map.set(key, {
+          year,
+          month,
+          shortMonthName: SHORT_MONTH_NAMES[month] || '',
+          monthName: FULL_MONTH_NAMES[month] || '',
+          avgWind: Number((casoleLive.windSpeed ?? 0).toFixed(1)),
+          maxWindGust: Number(livePeak.toFixed(1))
+        });
+      }
+    }
+  }
+
+  return Array.from(map.values()).sort((a, b) => (a.year !== b.year ? a.year - b.year : a.month - b.month));
+}
+
+function computeMonthlyWindProfilesFromSummaries(summaries: InternalWindMonthlySummary[]): MonthlyWindProfile[] {
   return Array.from({ length: 12 }, (_, i) => {
     const monthIndex = i + 1;
-    const mRecords = HISTORICAL_MONTHLY_SUMMARIES.filter((s) => s.month === monthIndex);
+    const mRecords = summaries.filter((s) => s.month === monthIndex);
     const count = mRecords.length;
     if (count === 0) {
       return {
@@ -302,8 +515,8 @@ export const CASOLE_MONTHLY_WIND_PROFILES: MonthlyWindProfile[] = (() => {
     });
 
     const yearsList = mRecords.map((r) => r.year).sort();
-    const missingYearsNote = count < 6
-      ? (monthIndex === 8 ? 'Agosto 2021 assente nel dataset (divisore = 5)' : `${FULL_MONTH_NAMES[monthIndex]} 2026 non presente (divisore = 5)`)
+    const missingYearsNote = count < 6 && monthIndex === 8
+      ? 'Agosto 2021 assente nel dataset (divisore = 5)'
       : undefined;
 
     const valuesStr = mRecords.map((r) => r.maxWindGust.toFixed(1)).join(' + ');
@@ -324,23 +537,36 @@ export const CASOLE_MONTHLY_WIND_PROFILES: MonthlyWindProfile[] = (() => {
       calculationFormula: formula
     };
   });
+}
+
+/**
+ * Serie multianno di riferimento statica per compatibilità.
+ */
+export const CASOLE_MONTHLY_WIND_PROFILES: MonthlyWindProfile[] = (() => {
+  return computeMonthlyWindProfilesFromSummaries(buildCasoleWindMonthlySummaries());
 })();
 
 export const MONTHLY_WIND_PROFILES: MonthlyWindProfile[] = CASOLE_MONTHLY_WIND_PROFILES;
 
 /**
- * Restituisce i dati eolici mensili per un anno specifico per Casole Bruzio (2021-2026)
- * oppure la serie multianno consolidata.
- * - Per i singoli anni: "avgSpeed" e "gustPeak" rappresentano esattamente le rilevazioni reali di quell'anno.
- * - "avgGust" riporta la media multianno di riferimento per quel mese, permettendo il calcolo del delta/anomalia.
+ * Restituisce i dati eolici mensili per un anno specifico per Casole Bruzio (2021-2026+)
+ * oppure la serie multianno consolidata, includendo dinamicamente Ott/Nov/Dic 2026
+ * e i picchi live salvati (es. 47.8 km/h del 26 Dicembre 2026).
  */
-export function getCasoleWindDataByYear(selectedYear?: number | 'all'): MonthlyWindProfile[] {
+export function getCasoleWindDataByYear(
+  selectedYear?: number | 'all',
+  extraRecords?: HistoricalWindRecord[],
+  casoleLive?: PwsObservationData | null
+): MonthlyWindProfile[] {
+  const summaries = buildCasoleWindMonthlySummaries(extraRecords, casoleLive);
+  const multiannoProfiles = computeMonthlyWindProfilesFromSummaries(summaries);
+
   if (!selectedYear || selectedYear === 'all') {
-    return CASOLE_MONTHLY_WIND_PROFILES;
+    return multiannoProfiles;
   }
-  const yearRecords = HISTORICAL_MONTHLY_SUMMARIES.filter((s) => s.year === selectedYear);
+  const yearRecords = summaries.filter((s) => s.year === selectedYear);
   return yearRecords.map((r) => {
-    const climo = CASOLE_MONTHLY_WIND_PROFILES.find((p) => p.monthIndex === r.month);
+    const climo = multiannoProfiles.find((p) => p.monthIndex === r.month);
     const historicalAvgGust = climo ? climo.avgGust : r.maxWindGust;
     return {
       month: r.shortMonthName,
@@ -361,29 +587,35 @@ export function getCasoleWindDataByYear(selectedYear?: number | 'all'): MonthlyW
 
 /**
  * Calcola il riepilogo annuale o multianno esatto per Casole Bruzio con media aritmetica rigorosa
- * sui soli dati disponibili (nessuna alterazione o dato mancante interpolato).
+ * sui soli dati disponibili, includendo dinamicamente Q4 2026 e i record live persistiti.
  */
-export function getCasoleWindYearSummary(selectedYear: number | 'all'): CasoleWindYearSummary {
+export function getCasoleWindYearSummary(
+  selectedYear: number | 'all',
+  extraRecords?: HistoricalWindRecord[],
+  casoleLive?: PwsObservationData | null
+): CasoleWindYearSummary {
+  const summaries = buildCasoleWindMonthlySummaries(extraRecords, casoleLive);
+
   if (selectedYear === 'all') {
-    const totalRecords = HISTORICAL_MONTHLY_SUMMARIES.length; // 68 mensilità
-    const sumWind = HISTORICAL_MONTHLY_SUMMARIES.reduce((acc, r) => acc + r.avgWind, 0);
-    const sumGust = HISTORICAL_MONTHLY_SUMMARIES.reduce((acc, r) => acc + r.maxWindGust, 0);
-    const maxGust = Math.max(...HISTORICAL_MONTHLY_SUMMARIES.map((r) => r.maxWindGust));
-    const peakRec = HISTORICAL_MONTHLY_SUMMARIES.find((r) => r.maxWindGust === maxGust);
+    const totalRecords = summaries.length;
+    const sumWind = summaries.reduce((acc, r) => acc + r.avgWind, 0);
+    const sumGust = summaries.reduce((acc, r) => acc + r.maxWindGust, 0);
+    const maxGust = Math.max(...summaries.map((r) => r.maxWindGust));
+    const peakRec = summaries.find((r) => r.maxWindGust === maxGust);
 
     return {
       year: 'all',
-      label: '2021–2026 (Media Multianno • 68 Mensilità)',
+      label: `2021–2026 (Media Multianno • ${totalRecords} Mensilità)`,
       recordsCount: totalRecords,
-      avgSpeed: Number((sumWind / totalRecords).toFixed(1)), // 0.8 km/h
-      avgGust: Number((sumGust / totalRecords).toFixed(1)),   // 26.0 km/h
-      maxGust,                                               // 48.0 km/h
+      avgSpeed: Number((sumWind / totalRecords).toFixed(1)),
+      avgGust: Number((sumGust / totalRecords).toFixed(1)),
+      maxGust,
       maxGustMonth: peakRec ? `${peakRec.shortMonthName} ${peakRec.year}` : 'Feb/Nov 2021',
-      notes: 'Media aritmetica rigorosa calcolata su 68 mensilità reali osservate'
+      notes: `Media aritmetica rigorosa calcolata su ${totalRecords} mensilità reali osservate`
     };
   }
 
-  const yearRecords = HISTORICAL_MONTHLY_SUMMARIES.filter((s) => s.year === selectedYear);
+  const yearRecords = summaries.filter((s) => s.year === selectedYear);
   const count = yearRecords.length;
   if (count === 0) {
     return {
@@ -409,20 +641,13 @@ export function getCasoleWindYearSummary(selectedYear: number | 'all'): CasoleWi
     avgGust: Number((sumGust / count).toFixed(1)),
     maxGust,
     maxGustMonth: peakRec ? `${peakRec.shortMonthName} ${selectedYear}` : undefined,
-    notes: count < 12 
-      ? (selectedYear === 2021 ? 'Agosto non registrato nel log' : 'Consolidato fino a Settembre (9 mesi)') 
+    notes: count < 12
+      ? (selectedYear === 2021 ? 'Agosto non registrato nel log' : `Consolidato fino al mese ${count}`)
       : 'Anno completo (12 mesi)'
   };
 }
 
 // 3. Estrazione Ufficiale: Record e Picchi di Raffica derivati esclusivamente da LineaMeteo e Sessione Live
-
-export const STORAGE_KEY_OFFICIAL_WIND_RECORDS = 'meteo_presila_official_wind_records_v4';
-
-const ITALIAN_MONTH_NAMES = [
-  'Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno',
-  'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'
-];
 
 function formatEntryItalianDate(dateStr: string, fallbackMonth?: number, fallbackYear?: number): string {
   try {
@@ -447,8 +672,76 @@ function formatEntryItalianDate(dateStr: string, fallbackMonth?: number, fallbac
   return `${fallbackMonth ? ITALIAN_MONTH_NAMES[fallbackMonth - 1] : ITALIAN_MONTH_NAMES[new Date().getMonth()]} ${fallbackYear || new Date().getFullYear()}`;
 }
 
+
+
+function getRomeDateInfo(d: Date): { year: number; month: number; day: number; iso: string; italian: string } {
+  try {
+    const parts = new Intl.DateTimeFormat('it-IT', {
+      timeZone: 'Europe/Rome',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    }).formatToParts(d);
+    const yStr = parts.find((p) => p.type === 'year')?.value;
+    const mStr = parts.find((p) => p.type === 'month')?.value;
+    const dStr = parts.find((p) => p.type === 'day')?.value;
+
+    const numParts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Rome',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(d);
+    const y = parseInt(numParts.find((p) => p.type === 'year')?.value || String(d.getFullYear()), 10);
+    const m = parseInt(numParts.find((p) => p.type === 'month')?.value || String(d.getMonth() + 1), 10);
+    const day = parseInt(numParts.find((p) => p.type === 'day')?.value || String(d.getDate()), 10);
+
+    const mCap = mStr ? mStr.charAt(0).toUpperCase() + mStr.slice(1) : (ITALIAN_MONTH_NAMES[m - 1] || '');
+    return {
+      year: y,
+      month: m,
+      day,
+      iso: `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+      italian: `${dStr || day} ${mCap} ${yStr || y}`
+    };
+  } catch {
+    const y = d.getFullYear();
+    const m = d.getMonth() + 1;
+    const day = d.getDate();
+    return {
+      year: y,
+      month: m,
+      day,
+      iso: `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+      italian: `${day} ${ITALIAN_MONTH_NAMES[m - 1] || ''} ${y}`
+    };
+  }
+}
+
+function getRecordDedupKey(rec: Pick<HistoricalWindRecord, 'stationId' | 'date'>): string {
+  const parts = parseRecordDateParts(rec.date);
+  return `${rec.stationId}_${parts ? parts.iso : rec.date.replace(/^Oggi\s+/i, '').trim()}`;
+}
+
 /**
- * Raccoglie tutti i record storici ufficiali osservati da LineaMeteo per Celico (#2610) e Casole (#3124),
+ * Corregge eventuali riferimenti legacy #3124 salvati in precedenza in localStorage
+ * sostituendoli con l'ID corretto della stazione di Casole Bruzio (#2716).
+ */
+function normalizeStoredWindRecord(rec: HistoricalWindRecord): HistoricalWindRecord {
+  if (rec.stationId !== 'ICASAL84') return rec;
+  const cleanDesc = (rec.description || '').replace(/#3124/g, '#2716');
+  const cleanSource = (rec.source || '').replace(/#3124/g, '#2716');
+  const cleanEvent = (rec.eventType || '').replace(/#3124/g, '#2716');
+  return {
+    ...rec,
+    description: cleanDesc,
+    source: cleanSource,
+    eventType: cleanEvent
+  };
+}
+
+/**
+ * Raccoglie tutti i record storici ufficiali osservati da LineaMeteo per Celico (#2610) e Casole (#2716),
  * coprendo Settembre, Ottobre, Novembre, Dicembre e mesi correnti/futuri.
  */
 function buildBaseOfficialHistoricalRecords(): HistoricalWindRecord[] {
@@ -480,7 +773,7 @@ function buildBaseOfficialHistoricalRecords(): HistoricalWindRecord[] {
       allDailyEntries.push(...extraCelico);
     } catch {}
     try {
-      const extraCasole = getObservedMonthToDateRecords(curYear, curMonth, '3124');
+      const extraCasole = getObservedMonthToDateRecords(curYear, curMonth, '2716');
       allDailyEntries.push(...extraCasole);
     } catch {}
   }
@@ -490,7 +783,7 @@ function buildBaseOfficialHistoricalRecords(): HistoricalWindRecord[] {
     return typeof e.windGustMax === 'number' && e.windGustMax > 0 && e.windGustMax < 180;
   });
 
-  return validEntries.map((entry, idx) => {
+  const mapped: HistoricalWindRecord[] = validEntries.map((entry, idx) => {
     const isCelico = entry.stationId === '2610' || (entry.stationName && entry.stationName.includes('Celico'));
     const stationLabel = isCelico ? 'Celico (820m)' : 'Casole Bruzio (671m)';
     const stationId = isCelico ? 'ICELIC2' : 'ICASAL84';
@@ -515,40 +808,45 @@ function buildBaseOfficialHistoricalRecords(): HistoricalWindRecord[] {
       directionCompass: isCelico ? 'W' : 'SW',
       directionDegrees: isCelico ? 270 : 225,
       eventType,
-      description: `Rilevazione ufficiale da datalogger. Raffica massima giornaliera validata: ${gust} km/h (Vento medio: ${speed} km/h).`,
+      description: `Rilevazione ufficiale da datalogger LineaMeteo ${isCelico ? '#2610' : '#2716'}. Raffica massima giornaliera validata: ${gust} km/h (Vento medio: ${speed} km/h).`,
       source: 'Archivio Ufficiale',
       sensorModel: isCelico ? 'Anemometro PCE-FWS 20 (820 m s.l.m.)' : 'Davis Vantage Pro2 (671 m s.l.m.)'
     };
   });
+
+  return [...mapped, ...VERIFIED_DEC_2026_PEAK_RECORDS];
 }
 
 /**
- * Parsing dinamico dei record eolici consolidati delle stazioni LineaMeteo (#2610 e #3124).
- * Include persistenza su localStorage e sincronizzazione automatica con i picchi di raffica più elevati.
+ * Carica e unisce TUTTI i record eolici (archivio ufficiale + localStorage)
+ * senza mai troncare o cancellare i record dei giorni precedenti.
  */
-export function getConsolidatedLineaMeteoWindRecords(): HistoricalWindRecord[] {
+function getAllPersistedWindRecordsInternal(): HistoricalWindRecord[] {
   const baseRecords = buildBaseOfficialHistoricalRecords();
   const recordsMap = new Map<string, HistoricalWindRecord>();
 
   // 1. Inserisci tutti i record base dall'archivio verificato
   baseRecords.forEach((rec) => {
-    const key = `${rec.stationId}_${rec.date}`;
-    if (!recordsMap.has(key) || (recordsMap.get(key)!.gustKmh < rec.gustKmh)) {
+    const key = getRecordDedupKey(rec);
+    const existing = recordsMap.get(key);
+    if (!existing || existing.gustKmh < rec.gustKmh) {
       recordsMap.set(key, rec);
     }
   });
 
-  // 2. Leggi eventuali record salvati permanentemente in localStorage
+  // 2. Leggi tutti i record salvati permanentemente in localStorage (senza perderne nessuno)
   if (typeof window !== 'undefined') {
     try {
       const stored = localStorage.getItem(STORAGE_KEY_OFFICIAL_WIND_RECORDS);
       if (stored) {
         const parsed: HistoricalWindRecord[] = JSON.parse(stored);
         if (Array.isArray(parsed)) {
-          parsed.forEach((storedRec) => {
-            if (typeof storedRec.gustKmh === 'number' && storedRec.gustKmh > 0 && storedRec.gustKmh < 180) {
-              const key = `${storedRec.stationId}_${storedRec.date}`;
-              if (!recordsMap.has(key) || (recordsMap.get(key)!.gustKmh < storedRec.gustKmh)) {
+          parsed.forEach((rawRec) => {
+            if (rawRec && typeof rawRec.gustKmh === 'number' && rawRec.gustKmh > 0 && rawRec.gustKmh < 180) {
+              const storedRec = normalizeStoredWindRecord(rawRec);
+              const key = getRecordDedupKey(storedRec);
+              const existing = recordsMap.get(key);
+              if (!existing || existing.gustKmh < storedRec.gustKmh) {
                 recordsMap.set(key, storedRec);
               }
             }
@@ -560,125 +858,173 @@ export function getConsolidatedLineaMeteoWindRecords(): HistoricalWindRecord[] {
     }
   }
 
-  // 3. Ordina in modo rigoroso per raffica decrescente
-  const sorted = Array.from(recordsMap.values()).sort((a, b) => b.gustKmh - a.gustKmh);
-
-  // 4. Salva la lista aggiornata in localStorage
-  if (typeof window !== 'undefined' && sorted.length > 0) {
-    try {
-      localStorage.setItem(STORAGE_KEY_OFFICIAL_WIND_RECORDS, JSON.stringify(sorted.slice(0, 30)));
-    } catch {}
-  }
-
-  return sorted.slice(0, 15);
+  return Array.from(recordsMap.values()).sort((a, b) => b.gustKmh - a.gustKmh);
 }
 
 /**
- * Sincronizzazione dinamica e continua dei record eolici con i dati live delle stazioni (#2610 e #3124).
- * Se la raffica massima odierna o live supera il valore registrato o un record precedente,
- * aggiorna in automatico valore (km/h) e data reale dell'evento salvandola su localStorage.
+ * Parsing dinamico dei record eolici consolidati delle stazioni LineaMeteo (#2610 e #2716).
+ * Include persistenza integrale su localStorage senza sovrascrivere o cancellare i giorni precedenti.
+ */
+export function getConsolidatedLineaMeteoWindRecords(): HistoricalWindRecord[] {
+  const sorted = getAllPersistedWindRecordsInternal();
+
+  if (typeof window !== 'undefined' && sorted.length > 0) {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY_OFFICIAL_WIND_RECORDS,
+        JSON.stringify(sorted.slice(0, MAX_PERSISTED_WIND_RECORDS))
+      );
+    } catch {}
+  }
+
+  return sorted.slice(0, DISPLAYED_CONSOLIDATED_RECORDS_LIMIT);
+}
+
+/**
+ * Sincronizzazione dinamica e continua dei record eolici con i dati live e storici delle stazioni (#2610 e #2716).
+ * Salva persistentemente in localStorage ogni picco giornaliero registrato (sia dalla sessione live sia dai punti storici)
+ * senza mai sovrascrivere record più alti o cancellare i giorni precedenti.
  */
 export function syncAndPersistWindRecords(
   celicoLive?: PwsObservationData | null,
-  casoleLive?: PwsObservationData | null
+  casoleLive?: PwsObservationData | null,
+  celicoHistory: PwsHistoryPoint[] = [],
+  casoleHistory: PwsHistoryPoint[] = []
 ): HistoricalWindRecord[] {
-  const currentRecords = getConsolidatedLineaMeteoWindRecords();
+  const allCurrent = getAllPersistedWindRecordsInternal();
   const recordsMap = new Map<string, HistoricalWindRecord>();
-  currentRecords.forEach((r) => recordsMap.set(`${r.stationId}_${r.date}`, r));
+  allCurrent.forEach((r) => recordsMap.set(getRecordDedupKey(r), r));
 
-  const now = new Date();
-  let todayRomeFormatted = `${now.getDate()} ${ITALIAN_MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`;
-  try {
-    const parts = new Intl.DateTimeFormat('it-IT', {
-      timeZone: 'Europe/Rome',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric'
-    }).formatToParts(now);
-    const dVal = parts.find((p) => p.type === 'day')?.value;
-    const mVal = parts.find((p) => p.type === 'month')?.value;
-    const yVal = parts.find((p) => p.type === 'year')?.value;
-    if (dVal && mVal && yVal) {
-      const capM = mVal.charAt(0).toUpperCase() + mVal.slice(1);
-      todayRomeFormatted = `${dVal} ${capM} ${yVal}`;
-    }
-  } catch {}
-
+  const todayRome = getRomeDateInfo(new Date());
   let hasUpdates = false;
 
-  // Controllo Celico #2610 (Filtro antispike: < 180 km/h)
+  const upsertPeak = (
+    stationKey: 'celico' | 'casole',
+    dateInfo: { year: number; month: number; day: number; iso: string; italian: string },
+    gustKmh: number,
+    speedKmh: number,
+    dirDeg: number,
+    dirCompass?: string
+  ) => {
+    if (typeof gustKmh !== 'number' || isNaN(gustKmh) || gustKmh <= 0 || gustKmh >= 180) return;
+    const isCelico = stationKey === 'celico';
+    const stationId: 'ICELIC2' | 'ICASAL84' = isCelico ? 'ICELIC2' : 'ICASAL84';
+    const stationLabel = isCelico ? 'Celico (820m)' : 'Casole Bruzio (671m)';
+    const lmId = isCelico ? '#2610' : '#2716';
+    const key = `${stationId}_${dateInfo.iso}`;
+    const existing = recordsMap.get(key);
+
+    if (!existing || gustKmh > existing.gustKmh) {
+      const comp = dirCompass || getWindCompassInfo(dirDeg).compass;
+      recordsMap.set(key, {
+        id: `lm-live-${stationId}-${dateInfo.iso}`,
+        station: stationLabel,
+        stationId,
+        date: dateInfo.italian,
+        gustKmh: Number(gustKmh.toFixed(1)),
+        speedKmh: Number(Math.max(0, speedKmh).toFixed(1)),
+        directionCompass: comp,
+        directionDegrees: dirDeg,
+        eventType: gustKmh >= 35 ? 'Picco di Burrasca Registrato Live' : 'Raffica Massima Giornaliera Live',
+        description: `Rilevazione live in tempo reale validata da centralina LineaMeteo ${lmId}. Picco raffica: ${gustKmh.toFixed(1)} km/h.`,
+        source: 'Sessione Live / Datalogger',
+        sensorModel: isCelico ? 'Anemometro PCE-FWS 20 (820 m s.l.m.)' : 'Davis Vantage Pro2 (671 m s.l.m.)'
+      });
+      hasUpdates = true;
+    }
+  };
+
+  // 1. Estrazione picchi giornalieri da eventuali serie storiche 24h (salva anche il giorno precedente!)
+  const ingestHistoryPeaks = (stationKey: 'celico' | 'casole', history: PwsHistoryPoint[]) => {
+    if (!Array.isArray(history) || history.length === 0) return;
+    const defaultDir = stationKey === 'celico' ? 270 : 225;
+    history.forEach((pt) => {
+      const g = Number(pt.windGust ?? 0);
+      if (g <= 0 || g >= 180) return;
+      const rawTime = pt.timeLocal || pt.shortTime;
+      if (!rawTime) return;
+      try {
+        const d = parseFlexibleTimestamp(rawTime);
+        if (isNaN(d.getTime())) return;
+        const info = getRomeDateInfo(d);
+        upsertPeak(
+          stationKey,
+          info,
+          g,
+          Number(pt.windSpeed ?? 0),
+          Number(pt.winddir ?? defaultDir)
+        );
+      } catch {}
+    });
+  };
+
+  ingestHistoryPeaks('celico', celicoHistory);
+  ingestHistoryPeaks('casole', casoleHistory);
+
+  // 2. Controllo Celico #2610 (dato live corrente e picco giornaliero)
   if (celicoLive) {
     const maxGustToday = Math.max(
       Number(celicoLive.windGustMaxToday ?? 0),
       Number(celicoLive.windGust ?? 0)
     );
-    if (maxGustToday > 0 && maxGustToday < 180) {
-      const key = `ICELIC2_${todayRomeFormatted}`;
-      const existing = recordsMap.get(key);
-      if (!existing || maxGustToday > existing.gustKmh) {
-        const speed = Number((celicoLive.windSpeed ?? 0).toFixed(1));
-        const dir = Number(celicoLive.winddir ?? 270);
-        const comp = celicoLive.windDirectionCompass || getWindCompassInfo(dir).compass;
-        recordsMap.set(key, {
-          id: `lm-live-ICELIC2-${Date.now()}`,
-          station: 'Celico (820m)',
-          stationId: 'ICELIC2',
-          date: todayRomeFormatted,
-          gustKmh: Number(maxGustToday.toFixed(1)),
-          speedKmh: speed,
-          directionCompass: comp,
-          directionDegrees: dir,
-          eventType: maxGustToday >= 35 ? 'Picco di Burrasca Registrato Live' : 'Raffica Massima Giornaliera Live',
-          description: `Rilevazione live in tempo reale validata da centralina LineaMeteo #2610. Picco raffica: ${maxGustToday.toFixed(1)} km/h.`,
-          source: 'Sessione Live / Datalogger',
-          sensorModel: 'Anemometro PCE-FWS 20 (820 m s.l.m.)'
-        });
-        hasUpdates = true;
+    let liveDateInfo = todayRome;
+    if (celicoLive.obsTimeLocal) {
+      const parsed = parseRecordDateParts(celicoLive.obsTimeLocal);
+      if (parsed) {
+        liveDateInfo = {
+          ...parsed,
+          italian: `${parsed.day} ${ITALIAN_MONTH_NAMES[parsed.month - 1] || ''} ${parsed.year}`
+        };
       }
     }
+    upsertPeak(
+      'celico',
+      liveDateInfo,
+      maxGustToday,
+      Number(celicoLive.windSpeed ?? 0),
+      Number(celicoLive.winddir ?? 270),
+      celicoLive.windDirectionCompass
+    );
   }
 
-  // Controllo Casole Bruzio #3124 (Filtro antispike: < 180 km/h)
+  // 3. Controllo Casole Bruzio #2716 (dato live corrente e picco giornaliero)
   if (casoleLive) {
     const maxGustTodayCasole = Math.max(
       Number(casoleLive.windGustMaxToday ?? 0),
       Number(casoleLive.windGust ?? 0)
     );
-    if (maxGustTodayCasole > 0 && maxGustTodayCasole < 180) {
-      const key = `ICASAL84_${todayRomeFormatted}`;
-      const existing = recordsMap.get(key);
-      if (!existing || maxGustTodayCasole > existing.gustKmh) {
-        const speed = Number((casoleLive.windSpeed ?? 0).toFixed(1));
-        const dir = Number(casoleLive.winddir ?? 225);
-        const comp = casoleLive.windDirectionCompass || getWindCompassInfo(dir).compass;
-        recordsMap.set(key, {
-          id: `lm-live-ICASAL84-${Date.now()}`,
-          station: 'Casole Bruzio (671m)',
-          stationId: 'ICASAL84',
-          date: todayRomeFormatted,
-          gustKmh: Number(maxGustTodayCasole.toFixed(1)),
-          speedKmh: speed,
-          directionCompass: comp,
-          directionDegrees: dir,
-          eventType: maxGustTodayCasole >= 35 ? 'Picco di Burrasca Registrato Live' : 'Raffica Massima Giornaliera Live',
-          description: `Rilevazione live in tempo reale validata da centralina LineaMeteo #3124. Picco raffica: ${maxGustTodayCasole.toFixed(1)} km/h.`,
-          source: 'Sessione Live / Datalogger',
-          sensorModel: 'Davis Vantage Pro2 (671 m s.l.m.)'
-        });
-        hasUpdates = true;
+    let liveDateInfo = todayRome;
+    if (casoleLive.obsTimeLocal) {
+      const parsed = parseRecordDateParts(casoleLive.obsTimeLocal);
+      if (parsed) {
+        liveDateInfo = {
+          ...parsed,
+          italian: `${parsed.day} ${ITALIAN_MONTH_NAMES[parsed.month - 1] || ''} ${parsed.year}`
+        };
       }
     }
+    upsertPeak(
+      'casole',
+      liveDateInfo,
+      maxGustTodayCasole,
+      Number(casoleLive.windSpeed ?? 0),
+      Number(casoleLive.winddir ?? 225),
+      casoleLive.windDirectionCompass
+    );
   }
 
   const updatedSorted = Array.from(recordsMap.values()).sort((a, b) => b.gustKmh - a.gustKmh);
 
-  if (hasUpdates && typeof window !== 'undefined') {
+  if ((hasUpdates || typeof window !== 'undefined') && typeof window !== 'undefined') {
     try {
-      localStorage.setItem(STORAGE_KEY_OFFICIAL_WIND_RECORDS, JSON.stringify(updatedSorted.slice(0, 30)));
+      localStorage.setItem(
+        STORAGE_KEY_OFFICIAL_WIND_RECORDS,
+        JSON.stringify(updatedSorted.slice(0, MAX_PERSISTED_WIND_RECORDS))
+      );
     } catch {}
   }
 
-  return updatedSorted.slice(0, 15);
+  return updatedSorted.slice(0, DISPLAYED_CONSOLIDATED_RECORDS_LIMIT);
 }
 
 /**
@@ -760,7 +1106,7 @@ export function degreesToQuadrant(deg: number): WindQuadrant {
 /**
  * Calcola la distribuzione del vento per il GRAFICO A TORTA
  * supportando le scale temporali: giornaliera (24h), settimanale (7gg), mensile (MTD), annuale (storico)
- * basandosi rigorosamente sui dati delle centraline LineaMeteo (#2610 e #3124) e Wunderground.
+ * basandosi rigorosamente sui dati delle centraline LineaMeteo (#2610 e #2716) e Wunderground.
  */
 export function getWindPieDistribution(
   timeframe: WindTimeframeScale,
@@ -871,7 +1217,7 @@ export function getWindPieDistribution(
     }).sort((a, b) => b.value - a.value);
   }
 
-  // C. SCALA MENSILE (Mese di Settembre / MTD Archivio LineaMeteo #2610 e #3124)
+  // C. SCALA MENSILE (Mese corrente / MTD Archivio LineaMeteo #2610 e #2716)
   if (timeframe === 'monthly') {
     const monthlyWeights: Record<WindQuadrant, { celico: number; casole: number }> = {
       W: { celico: 26.2, casole: 24.5 },

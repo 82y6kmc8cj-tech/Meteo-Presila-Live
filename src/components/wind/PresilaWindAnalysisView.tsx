@@ -99,19 +99,22 @@ export const PresilaWindAnalysisView: React.FC<PresilaWindAnalysisViewProps> = (
   // Filtro anno per il Profilo Eolico Mensile (Stazione Casole Bruzio)
   const [monthlyProfileYear, setMonthlyProfileYear] = useState<number | 'all'>('all');
 
-  const displayedMonthlyProfiles = useMemo(() => {
-    return getCasoleWindDataByYear(monthlyProfileYear);
-  }, [monthlyProfileYear]);
+  // Record ufficiali LineaMeteo e Sessione Live con persistenza locale automatica
+  const [consolidatedRecords, setConsolidatedRecords] = useState(() => getConsolidatedLineaMeteoWindRecords());
 
-  const currentYearSummary = useMemo(() => {
-    return getCasoleWindYearSummary(monthlyProfileYear);
-  }, [monthlyProfileYear]);
-
-  // Dati PWS live e storico (connessi direttamente a DataHub per Celico #2610 e Casole Bruzio #3124)
+  // Dati PWS live e storico (connessi direttamente a DataHub per Celico #2610 e Casole Bruzio #2716)
   const [celicoLive, setCelicoLive] = useState<PwsObservationData | null>(snapshot.rawPwsCelico || null);
   const [casoleLive, setCasoleLive] = useState<PwsObservationData | null>(snapshot.rawPwsCasole || null);
   const [celicoHistory, setCelicoHistory] = useState<PwsHistoryPoint[]>(() => snapshot.hourlyCelico || []);
   const [casoleHistory, setCasoleHistory] = useState<PwsHistoryPoint[]>(() => snapshot.hourlyCasole || []);
+
+  const displayedMonthlyProfiles = useMemo(() => {
+    return getCasoleWindDataByYear(monthlyProfileYear, consolidatedRecords, casoleLive);
+  }, [monthlyProfileYear, consolidatedRecords, casoleLive]);
+
+  const currentYearSummary = useMemo(() => {
+    return getCasoleWindYearSummary(monthlyProfileYear, consolidatedRecords, casoleLive);
+  }, [monthlyProfileYear, consolidatedRecords, casoleLive]);
 
   // Caricamento dati eolici
   const loadWindData = useCallback(async (force = false) => {
@@ -181,16 +184,13 @@ export const PresilaWindAnalysisView: React.FC<PresilaWindAnalysisViewProps> = (
   }, [casoleLive, casoleHistory]);
 
 
-  // Record ufficiali LineaMeteo e Sessione Live con persistenza locale automatica
-  const [consolidatedRecords, setConsolidatedRecords] = useState(() => getConsolidatedLineaMeteoWindRecords());
-
-  // Sincronizzazione continua automatica: confronta raffiche massime giornaliere e live con i record salvati
+  // Sincronizzazione continua automatica: confronta raffiche massime giornaliere, live e storico 24h con i record salvati in localStorage
   useEffect(() => {
-    const updated = syncAndPersistWindRecords(celicoLive, casoleLive);
+    const updated = syncAndPersistWindRecords(celicoLive, casoleLive, celicoHistory, casoleHistory);
     if (updated && updated.length > 0) {
       setConsolidatedRecords(updated);
     }
-  }, [celicoLive, casoleLive]);
+  }, [celicoLive, casoleLive, celicoHistory, casoleHistory]);
 
   const displayedWindRecords = useMemo(() => {
     const liveRecs = getLiveSessionWindRecords(celicoLive, casoleLive);
@@ -724,9 +724,7 @@ export const PresilaWindAnalysisView: React.FC<PresilaWindAnalysisViewProps> = (
                       {currentYearSummary.maxGust.toFixed(1)} km/h
                     </td>
                     <td className="py-2.5 px-3 text-right text-xs text-slate-300 font-mono">
-                      {monthlyProfileYear === 'all'
-                        ? '2021'
-                        : (currentYearSummary.maxGustMonth || '—')}
+                      {currentYearSummary.maxGustMonth || (monthlyProfileYear === 'all' ? '2021' : '—')}
                     </td>
                   </tr>
                 </tfoot>
@@ -792,7 +790,7 @@ export const PresilaWindAnalysisView: React.FC<PresilaWindAnalysisViewProps> = (
                   Stazione Casole Bruzio (671 m s.l.m.)
                 </strong>
                 <span className="text-[11px] text-slate-400 block font-mono">
-                  Datalogger Ufficiale In-Situ
+                  Datalogger Ufficiale In-Situ • LineaMeteo #2716
                 </span>
               </div>
               <ExternalLink className="w-4 h-4 text-emerald-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
