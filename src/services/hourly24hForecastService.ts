@@ -62,6 +62,9 @@ export interface Station24hForecast {
   maxGustKmh: number;
   maxTemp: number;
   minTemp: number;
+  observedMinToday?: number;
+  observedMaxToday?: number;
+  forecastNightMin?: number;
   rainTotalMm: number;
   slots: HourlyForecastSlot[]; // 25 slots (Adesso + 24 ore future)
   lastUpdated: number;
@@ -86,6 +89,8 @@ export const STATION_FORECAST_COORDS = {
 
 export interface LiveStationTelemetry {
   temp?: number;
+  tempMinToday?: number;
+  tempMaxToday?: number;
   rainRate?: number;
   windSpeed?: number;
   windGust?: number;
@@ -528,8 +533,44 @@ export function buildStation24hForecast(
 
   // 4. Calcolo Statistiche 24h & Sintesi Testuale Dinamica (max 2 righe)
   const futureSlots = subsequentSlots;
-  const maxTemp = Math.max(...allSlots.map(s => s.temp));
-  const minTemp = Math.min(...allSlots.map(s => s.temp));
+  const { fullDateStr: todayRomeIso } = getRomeCurrentDateTime();
+  const remainingTodaySlots = allSlots.filter(s => s.fullIsoTime?.startsWith(todayRomeIso));
+  const todaySlotsForExtremes = remainingTodaySlots.length > 0 ? remainingTodaySlots : allSlots;
+
+  const forecastRemainingMaxToday = Math.max(...todaySlotsForExtremes.map(s => s.temp));
+  const forecastRemainingMinToday = Math.min(...todaySlotsForExtremes.map(s => s.temp));
+
+  const hasObsMaxToday =
+    typeof liveTelemetry?.tempMaxToday === 'number' &&
+    !isNaN(liveTelemetry.tempMaxToday) &&
+    liveTelemetry.tempMaxToday >= -25 &&
+    liveTelemetry.tempMaxToday <= 55;
+  const hasObsMinToday =
+    typeof liveTelemetry?.tempMinToday === 'number' &&
+    !isNaN(liveTelemetry.tempMinToday) &&
+    liveTelemetry.tempMinToday >= -30 &&
+    liveTelemetry.tempMinToday <= 50;
+
+  const observedMaxToday = hasObsMaxToday ? (liveTelemetry!.tempMaxToday as number) : undefined;
+  const observedMinToday = hasObsMinToday ? (liveTelemetry!.tempMinToday as number) : undefined;
+
+  // Estremi odierni coerenti con la card principale della stazione (identici per Celico e Casole Bruzio):
+  // - Massima oggi: Math.max(maxStazioneOggi, maxPrevistaRimanenteOggi)
+  // - Minima oggi:  Math.min(minStazioneOggi, minPrevistaRimanenteOggi)
+  const maxTemp = hasObsMaxToday
+    ? Math.max(observedMaxToday!, forecastRemainingMaxToday)
+    : Math.max(...allSlots.map(s => s.temp));
+  const minTemp = hasObsMinToday
+    ? Math.min(observedMinToday!, forecastRemainingMinToday)
+    : Math.min(...allSlots.map(s => s.temp));
+
+  // Minima prevista per la prossima notte (ore notturne future, distinta dalla minima già registrata oggi)
+  const futureNightSlots = futureSlots.filter(s => s.isNight);
+  const forecastNightMin =
+    futureNightSlots.length > 0
+      ? Math.round(Math.min(...futureNightSlots.map(s => s.temp)) * 10) / 10
+      : undefined;
+
   const rawRainTotalMm = Math.round(futureSlots.reduce((acc, s) => acc + s.rainMm, 0) * 10) / 10;
   const rawMaxRainProb = Math.max(...futureSlots.map(s => s.rainProb), 0);
   const coherent24hSummary = enforceRainCoherence(rawRainTotalMm, rawMaxRainProb);
@@ -556,8 +597,9 @@ export function buildStation24hForecast(
   const summaryText = buildStation24hSummaryText({
     location,
     maxGustKmh,
-    minTemp,
-    maxTemp,
+    minTemp: Math.round(minTemp * 10) / 10,
+    maxTemp: Math.round(maxTemp * 10) / 10,
+    nextNightMin: forecastNightMin,
     rainTotalMm,
     maxRainProb,
     rainProbDisplay: coherent24hSummary.rainProbDisplay
@@ -572,6 +614,9 @@ export function buildStation24hForecast(
     maxGustKmh,
     maxTemp: Math.round(maxTemp * 10) / 10,
     minTemp: Math.round(minTemp * 10) / 10,
+    observedMinToday,
+    observedMaxToday,
+    forecastNightMin,
     rainTotalMm,
     slots: allSlots,
     lastUpdated: Date.now()
@@ -580,23 +625,29 @@ export function buildStation24hForecast(
 
 /**
  * Genera la sintesi testuale 24h in modo identico per Celico e Casole Bruzio,
- * sempre coerente con il valore reale delle raffiche massime (maxGustKmh).
+ * sempre coerente con il valore reale delle raffiche massime (maxGustKmh) e
+ * con gli estremi termici effettivi registrati oggi dalla stazione (minTemp / maxTemp).
  */
 function buildStation24hSummaryText(params: {
   location: 'CELICO' | 'CASOLE';
   maxGustKmh: number;
   minTemp: number;
   maxTemp: number;
+  nextNightMin?: number;
   rainTotalMm: number;
   maxRainProb: number;
   rainProbDisplay: string;
 }): string {
-  const { location, maxGustKmh, minTemp, maxTemp, rainTotalMm, maxRainProb, rainProbDisplay } = params;
+  const { location, maxGustKmh, minTemp, maxTemp, nextNightMin, rainTotalMm, maxRainProb, rainProbDisplay } = params;
   const isCasole = location === 'CASOLE';
   const placeLabel = isCasole ? 'a Casole Bruzio' : 'nel centro abitato';
+  const hasDistinctNightMin =
+    typeof nextNightMin === 'number' &&
+    !isNaN(nextNightMin) &&
+    Math.abs(nextNightMin - minTemp) >= 0.3;
 
   if (maxGustKmh >= 60) {
-    return `Burrasca sinottica con venti tempestosi e raffiche intense fino a ${maxGustKmh} km/h ${placeLabel} (${minTemp.toFixed(1)}°C / ${maxTemp.toFixed(1)}°C).`;
+    return `Burrasca sinottica con venti tempestosi e raffiche intense fino a ${maxGustKmh} km/h ${placeLabel} (estremi oggi: ${minTemp.toFixed(1)}°C / ${maxTemp.toFixed(1)}°C).`;
   }
   if (rainTotalMm >= 0.5 || maxRainProb >= 60) {
     const rainDetail = rainTotalMm > 0
@@ -607,15 +658,21 @@ function buildStation24hSummaryText(params: {
       : `Precipitazioni orografiche (${rainDetail}) e addensamenti da stau lungo il Cannavino. Raffiche ${placeLabel} fino a ${maxGustKmh} km/h.`;
   }
   if (maxGustKmh >= 35) {
-    return `Ventilazione sostenuta ${placeLabel} con raffiche massime fino a ${maxGustKmh} km/h (${minTemp.toFixed(1)}°C / ${maxTemp.toFixed(1)}°C).`;
+    return `Ventilazione sostenuta ${placeLabel} con raffiche massime fino a ${maxGustKmh} km/h (estremi oggi: ${minTemp.toFixed(1)}°C / ${maxTemp.toFixed(1)}°C).`;
   }
   if (maxGustKmh >= 25) {
-    return `Ventilazione moderata ${placeLabel} (raffiche fino a ${maxGustKmh} km/h), con temperature tra ${minTemp.toFixed(1)}°C e ${maxTemp.toFixed(1)}°C.`;
+    return `Ventilazione moderata ${placeLabel} (raffiche fino a ${maxGustKmh} km/h), con estremi odierni tra ${minTemp.toFixed(1)}°C e ${maxTemp.toFixed(1)}°C.`;
   }
   if (isCasole && isCalmInversionObserved() && minTemp <= 7.0 && maxTemp >= 16.0) {
-    return `Inversione termica notturna nel catino con minime fresche (${minTemp.toFixed(1)}°C) e pomeriggio mite fino a ${maxTemp.toFixed(1)}°C. Raffiche max ${maxGustKmh} km/h.`;
+    const nightClause = hasDistinctNightMin
+      ? `; minima prevista per la prossima notte: ${nextNightMin!.toFixed(1)}°C`
+      : '';
+    return `Inversione termica nel catino (oggi ${minTemp.toFixed(1)}°C / ${maxTemp.toFixed(1)}°C${nightClause}). Raffiche max ${maxGustKmh} km/h.`;
   }
-  return `Brezza debole ${placeLabel} con raffiche contenute fino a ${maxGustKmh} km/h; minime notturne a ${minTemp.toFixed(1)}°C e massime a ${maxTemp.toFixed(1)}°C.`;
+  if (hasDistinctNightMin) {
+    return `Brezza debole ${placeLabel} con raffiche contenute fino a ${maxGustKmh} km/h; oggi ${minTemp.toFixed(1)}°C / ${maxTemp.toFixed(1)}°C, minima prevista per la prossima notte: ${nextNightMin!.toFixed(1)}°C.`;
+  }
+  return `Brezza debole ${placeLabel} con raffiche contenute fino a ${maxGustKmh} km/h; estremi di oggi tra ${minTemp.toFixed(1)}°C e ${maxTemp.toFixed(1)}°C.`;
 }
 
 /**
@@ -712,12 +769,32 @@ export function harmonizePresila24hThermalProfiles(
     return cSlot;
   });
 
-  // Ricalcola minTemp e maxTemp su Casole dopo l'armonizzazione fisica
-  const casoleMinTemp = Math.min(...harmonizedCasoleSlots.map(s => s.temp));
-  const casoleMaxTemp = Math.max(...harmonizedCasoleSlots.map(s => s.temp));
+  // Ricalcola minTemp e maxTemp su Casole dopo l'armonizzazione fisica,
+  // preservando sempre gli estremi reali già registrati oggi dalla stazione
+  const { fullDateStr: todayRomeIso } = getRomeCurrentDateTime();
+  const casoleRemainingToday = harmonizedCasoleSlots.filter(s => s.fullIsoTime?.startsWith(todayRomeIso));
+  const casoleTodaySlots = casoleRemainingToday.length > 0 ? casoleRemainingToday : harmonizedCasoleSlots;
+  const casoleRemMax = Math.max(...casoleTodaySlots.map(s => s.temp));
+  const casoleRemMin = Math.min(...casoleTodaySlots.map(s => s.temp));
+
+  const casoleMinTemp =
+    typeof casole.observedMinToday === 'number' && !isNaN(casole.observedMinToday)
+      ? Math.min(casole.observedMinToday, casoleRemMin)
+      : Math.min(...harmonizedCasoleSlots.map(s => s.temp));
+  const casoleMaxTemp =
+    typeof casole.observedMaxToday === 'number' && !isNaN(casole.observedMaxToday)
+      ? Math.max(casole.observedMaxToday, casoleRemMax)
+      : Math.max(...harmonizedCasoleSlots.map(s => s.temp));
+
+  const casoleFutureNightSlots = harmonizedCasoleSlots.filter(s => !s.isNow && s.isNight);
+  const casoleNextNightMin =
+    casoleFutureNightSlots.length > 0
+      ? Math.round(Math.min(...casoleFutureNightSlots.map(s => s.temp)) * 10) / 10
+      : undefined;
 
   let casoleSummary = casole.summaryText;
-  if (!calmInversionActive && casoleSummary.includes('Inversione termica')) {
+  const nightMinChanged = casoleNextNightMin !== casole.forecastNightMin;
+  if ((!calmInversionActive && casoleSummary.includes('Inversione termica')) || nightMinChanged) {
     const casoleFutureSlots = harmonizedCasoleSlots.filter(s => !s.isNow);
     const casoleMaxRainProb = Math.max(...casoleFutureSlots.map(s => s.rainProb), 0);
     const casoleCoherent = enforceRainCoherence(casole.rainTotalMm, casoleMaxRainProb);
@@ -726,6 +803,7 @@ export function harmonizePresila24hThermalProfiles(
       maxGustKmh: casole.maxGustKmh,
       minTemp: Math.round(casoleMinTemp * 10) / 10,
       maxTemp: Math.round(casoleMaxTemp * 10) / 10,
+      nextNightMin: casoleNextNightMin,
       rainTotalMm: casoleCoherent.rainMm,
       maxRainProb: casoleCoherent.rainProb,
       rainProbDisplay: casoleCoherent.rainProbDisplay
@@ -736,6 +814,7 @@ export function harmonizePresila24hThermalProfiles(
     ...casole,
     minTemp: Math.round(casoleMinTemp * 10) / 10,
     maxTemp: Math.round(casoleMaxTemp * 10) / 10,
+    forecastNightMin: casoleNextNightMin,
     summaryText: casoleSummary,
     slots: harmonizedCasoleSlots
   };

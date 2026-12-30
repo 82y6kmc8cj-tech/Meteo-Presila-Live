@@ -736,6 +736,8 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
 
         const cLiveTele: LiveStationTelemetry = {
           temp: celicoLive?.temp ?? snapshot.liveCelico?.temperatura,
+          tempMinToday: celicoLive?.tempMinToday,
+          tempMaxToday: celicoLive?.tempMaxToday,
           rainRate: celicoLive?.precipRate ?? snapshot.liveCelico?.rateo_precipitazione ?? 0,
           windSpeed: celicoLive?.windSpeed ?? snapshot.liveCelico?.vento_velocita ?? snapshot.liveCelico?.windSpeed,
           windGust: celicoLive?.windGust ?? snapshot.liveCelico?.vento_raffica ?? snapshot.liveCelico?.windGust,
@@ -746,6 +748,8 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
 
         const kLiveTele: LiveStationTelemetry = {
           temp: casoleLive?.temp ?? snapshot.liveCasole?.temperatura,
+          tempMinToday: casoleLive?.tempMinToday,
+          tempMaxToday: casoleLive?.tempMaxToday,
           rainRate: casoleLive?.precipRate ?? snapshot.liveCasole?.rateo_precipitazione ?? 0,
           windSpeed: casoleLive?.windSpeed ?? snapshot.liveCasole?.vento_velocita ?? snapshot.liveCasole?.windSpeed,
           windGust: casoleLive?.windGust ?? snapshot.liveCasole?.vento_raffica ?? snapshot.liveCasole?.windGust,
@@ -788,6 +792,8 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
     if (rawForecastsRef.current.celico && rawForecastsRef.current.casole) {
       const cLiveTele: LiveStationTelemetry = {
         temp: celicoLive?.temp ?? snapshot.liveCelico?.temperatura,
+        tempMinToday: celicoLive?.tempMinToday,
+        tempMaxToday: celicoLive?.tempMaxToday,
         rainRate: celicoLive?.precipRate ?? snapshot.liveCelico?.rateo_precipitazione ?? 0,
         windSpeed: celicoLive?.windSpeed ?? snapshot.liveCelico?.vento_velocita ?? snapshot.liveCelico?.windSpeed,
         windGust: celicoLive?.windGust ?? snapshot.liveCelico?.vento_raffica ?? snapshot.liveCelico?.windGust,
@@ -797,6 +803,8 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
       };
       const kLiveTele: LiveStationTelemetry = {
         temp: casoleLive?.temp ?? snapshot.liveCasole?.temperatura,
+        tempMinToday: casoleLive?.tempMinToday,
+        tempMaxToday: casoleLive?.tempMaxToday,
         rainRate: casoleLive?.precipRate ?? snapshot.liveCasole?.rateo_precipitazione ?? 0,
         windSpeed: casoleLive?.windSpeed ?? snapshot.liveCasole?.vento_velocita ?? snapshot.liveCasole?.windSpeed,
         windGust: casoleLive?.windGust ?? snapshot.liveCasole?.vento_raffica ?? snapshot.liveCasole?.windGust,
@@ -813,6 +821,8 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
     } else if (rawForecastsRef.current.celico) {
       const cLiveTele: LiveStationTelemetry = {
         temp: celicoLive?.temp ?? snapshot.liveCelico?.temperatura,
+        tempMinToday: celicoLive?.tempMinToday,
+        tempMaxToday: celicoLive?.tempMaxToday,
         rainRate: celicoLive?.precipRate ?? snapshot.liveCelico?.rateo_precipitazione ?? 0,
         windSpeed: celicoLive?.windSpeed ?? snapshot.liveCelico?.vento_velocita ?? snapshot.liveCelico?.windSpeed,
         windGust: celicoLive?.windGust ?? snapshot.liveCelico?.vento_raffica ?? snapshot.liveCelico?.windGust,
@@ -824,6 +834,8 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
     } else if (rawForecastsRef.current.casole) {
       const kLiveTele: LiveStationTelemetry = {
         temp: casoleLive?.temp ?? snapshot.liveCasole?.temperatura,
+        tempMinToday: casoleLive?.tempMinToday,
+        tempMaxToday: casoleLive?.tempMaxToday,
         rainRate: casoleLive?.precipRate ?? snapshot.liveCasole?.rateo_precipitazione ?? 0,
         windSpeed: casoleLive?.windSpeed ?? snapshot.liveCasole?.vento_velocita ?? snapshot.liveCasole?.windSpeed,
         windGust: casoleLive?.windGust ?? snapshot.liveCasole?.vento_raffica ?? snapshot.liveCasole?.windGust,
