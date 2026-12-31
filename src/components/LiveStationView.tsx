@@ -64,6 +64,7 @@ import { WeatherAlertItem } from '../types/presilaMorningBulletin';
 import {
   fetchCurrentPwsData,
   fetchHourlyPwsHistory,
+  fetchWeathercloudCelicoData,
   DEFAULT_STATION_ID,
   DEFAULT_STATION_URL,
   DEFAULT_LINEAMETEO_URL
@@ -573,12 +574,9 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
         setCelicoLive(data);
         recordStationObservation(data, 'CELICO_2610');
       } else {
-        const res = await fetch('/api/pws/current?stationId=ICELIC2&fallback=weathercloud&_t=' + Date.now());
-        if (res.ok) {
-          const data = await res.json();
-          setCelicoLive(data);
-          recordStationObservation(data, 'CELICO_2610');
-        }
+        const data = await fetchWeathercloudCelicoData(true);
+        setCelicoLive(data);
+        recordStationObservation(data, 'CELICO_2610');
       }
     } catch (e) {
       console.warn('Errore toggle fallback test:', e);
@@ -1114,22 +1112,22 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
                   <span>CELICO</span>
                   <span className="font-light text-cyan-300 text-sm md:text-base ml-1.5">820m s.l.m.</span>
                 </h2>
-                {/* BADGE DISCRETO SORGENTE DI RISERVA */}
-                {isCelicoWeathercloud && (
-                  <span
-                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[10px] font-semibold shadow-sm"
-                    title="Sorgente di riserva attiva: telemetria in tempo reale"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                    <span>Riserva Attiva</span>
-                  </span>
-                )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-medium">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Stazione attiva</span>
-                </span>
+                {isCelicoWeathercloud ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-xs font-medium"
+                    title="Sorgente di riserva attiva"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+                    <span>Riserva attiva</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-medium">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>Stazione attiva</span>
+                  </span>
+                )}
               </div>
             </div>
 
@@ -1245,10 +1243,10 @@ export const LiveStationView: React.FC<LiveStationViewProps> = ({
                 {isCelicoWeathercloud ? (
                   <span className="inline-flex items-center gap-1 text-cyan-300 font-medium">
                     <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                    <span>Sorgente di riserva attiva</span>
+                    <span>Fonte: Weathercloud</span>
                   </span>
                 ) : (
-                  <span className="text-neutral-300 font-mono">Telemetria Stazione Celico</span>
+                  <span className="text-neutral-300 font-mono">Fonte: LineaMeteo</span>
                 )}
               </div>
               <div className="flex items-center gap-2">

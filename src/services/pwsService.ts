@@ -189,100 +189,39 @@ function getWindCompass(deg: number): { compass: string; name: string } {
 
 /**
  * Recupero dati Weathercloud per Celico (ID: 2984012423)
- * Compatibile sia con server proxy locale (/api/weathercloud/celico) sia in ambienti statici Netlify (via CORS fallback)
+ * Chiama /api/weathercloud/celico: servito da Express in locale e dalla
+ * Cloudflare Pages Function (functions/api/weathercloud/celico.ts) online, senza blocchi CORS.
  */
 export async function fetchWeathercloudCelicoData(force = false): Promise<PwsObservationData> {
   const now = Date.now();
 
-  // 1. Tentativo endpoint locale /api/weathercloud/celico (se server Express attivo in locale)
   try {
     const url = `/api/weathercloud/celico?${force ? 'force=true&' : ''}_t=${now}`;
     const res = await fetch(url, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(3500)
+      signal: AbortSignal.timeout(6000)
     });
+
     if (res.ok && res.status !== 204) {
-      const data = await res.json();
-      if (data && typeof data.temp === 'number') {
-        const extremes = updateAndPersistExtremes(CELICO_ID, data.temp, data.tempMinToday, data.tempMaxToday);
-        data.tempMinToday = extremes.min;
-        data.tempMaxToday = extremes.max;
-        return data;
+      const text = await res.text();
+      if (text && text.trim().startsWith('{')) {
+        const data = JSON.parse(text);
+        if (data && typeof data.temp === 'number') {
+          const extremes = updateAndPersistExtremes(CELICO_ID, data.temp, data.tempMinToday, data.tempMaxToday);
+          data.tempMinToday = extremes.min;
+          data.tempMaxToday = extremes.max;
+          data.stationId = data.stationId || data.stationID || CELICO_ID;
+          data.isWeathercloudFallback = true;
+          data.weathercloudStationId = WEATHERCLOUD_CELICO_STATION_ID;
+          data.weathercloudUrl = WEATHERCLOUD_CELICO_URL;
+          data.source = data.source || `Weathercloud (ID: ${WEATHERCLOUD_CELICO_STATION_ID})`;
+          data.syncSource = 'Weathercloud';
+          return data;
+        }
       }
     }
-  } catch {}
-
-  // 2. Chiamata client-side diretta o con proxy CORS fallback
-  try {
-    const pageHtml = await fetchTextWithCorsFallback(WEATHERCLOUD_CELICO_URL, 5000);
-    const tokenMatch = pageHtml.match(/WEATHERCLOUD_CSRF_TOKEN[\x22\x27]?\s*:\s*[\x22\x27]([^\x22\x27]+)[\x22\x27]/);
-    const csrf = tokenMatch ? tokenMatch[1] : '';
-
-    if (csrf) {
-      const statsUrl = `https://app.weathercloud.net/device/stats?code=${WEATHERCLOUD_CELICO_STATION_ID}&WEATHERCLOUD_CSRF_TOKEN=${encodeURIComponent(csrf)}`;
-      const statsJsonText = await fetchTextWithCorsFallback(statsUrl, 4500);
-      const data = JSON.parse(statsJsonText);
-
-      const temp = typeof data.temp_current?.[1] === 'number' ? data.temp_current[1] : 6.5;
-      const humidity = typeof data.hum_current?.[1] === 'number' ? data.hum_current[1] : 75;
-      const pressure = typeof data.bar_current?.[1] === 'number' ? data.bar_current[1] : 1018.0;
-
-      const wspdMs = typeof data.wspd_current?.[1] === 'number' ? data.wspd_current[1] : 1.5;
-      const wspdhiMs = typeof data.wspdhi_current?.[1] === 'number' ? data.wspdhi_current[1] : wspdMs;
-      const windSpeed = Math.round(wspdMs * 3.6 * 10) / 10;
-      const windGust = Math.round(wspdhiMs * 3.6 * 10) / 10;
-      const winddir = typeof data.wdir_current?.[1] === 'number' ? data.wdir_current[1] : 270;
-
-      const rainTotal = typeof data.rain_day_total?.[1] === 'number' ? data.rain_day_total[1] : (data.rain_current?.[1] || 0);
-      const rainRate = typeof data.rainrate_current?.[1] === 'number' ? data.rainrate_current[1] : 0;
-
-      const rawMax = typeof data.temp_day_max?.[1] === 'number' ? data.temp_day_max[1] : null;
-      const rawMin = typeof data.temp_day_min?.[1] === 'number' ? data.temp_day_min[1] : null;
-
-      const extremes = updateAndPersistExtremes(CELICO_ID, temp, rawMin, rawMax);
-      const windInfo = getWindCompass(winddir);
-      const beaufort = getBeaufort(windSpeed);
-
-      // Calcolo Dewpoint
-      const a = 17.27;
-      const b = 237.7;
-      const alpha = ((a * temp) / (b + temp)) + Math.log(Math.max(1, humidity) / 100);
-      const dewpt = Math.round(((b * alpha) / (a - alpha)) * 10) / 10;
-
-      return {
-        stationId: CELICO_ID,
-        neighborhood: 'Celico (820m s.l.m.)',
-        elevationMeters: 820,
-        obsTimeLocal: new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }),
-        obsTimeUtc: new Date().toISOString(),
-        epoch: Math.floor(now / 1000),
-        temp,
-        tempMinToday: extremes.min,
-        tempMaxToday: extremes.max,
-        dewpt,
-        humidity,
-        pressure,
-        windSpeed,
-        windGust,
-        windGustMaxToday: windGust,
-        winddir,
-        windDirectionCompass: windInfo.compass,
-        windDirectionName: windInfo.name,
-        precipRate: rainRate,
-        precipTotal: rainTotal,
-        precipTotalToday: rainTotal,
-        windChill: temp,
-        heatIndex: temp,
-        source: 'Weathercloud (ID: 2984012423)',
-        isWeathercloudFallback: true,
-        weathercloudStationId: WEATHERCLOUD_CELICO_STATION_ID,
-        weathercloudUrl: WEATHERCLOUD_CELICO_URL,
-        syncSource: 'Weathercloud Backup Ufficiale',
-        isOnline: true
-      };
-    }
   } catch (err: any) {
-    console.warn('[Weathercloud Fallback] Lettura client-side non riuscita:', err.message);
+    console.warn('[Weathercloud Fallback] Endpoint /api/weathercloud/celico non disponibile:', err?.message || err);
   }
 
   throw new Error('Weathercloud Celico temporaneamente non raggiungibile');
